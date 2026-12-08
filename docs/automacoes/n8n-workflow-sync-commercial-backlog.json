@@ -1,0 +1,468 @@
+{
+  "id": "QtuZkOWDLN9zUrcc",
+  "name": "Siplan HUB - Sincronizar Backlog Comercial Orion",
+  "active": true,
+  "description": "Ingere a aba Orion da planilha comercial (.xlsx), correlaciona com projetos do Siplan HUB em 5 Farois humanos e descarta 100% das cifras R$ em memoria volatil (ADR-0002).",
+  "versionId": "bfc8b901-1d02-4f71-a15b-fee641f5b543",
+  "activeVersionId": "bfc8b901-1d02-4f71-a15b-fee641f5b543",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "sync-commercial-backlog",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {
+          "binaryPropertyName": "file"
+        }
+      },
+      "id": "e27ec22c-8468-4063-b834-38999ef48e4f",
+      "name": "Webhook - Receber Planilha Orion",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        288
+      ],
+      "webhookId": "2631d5af-ec7d-4d79-be85-897ccb15b1d6",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "3J0oLhvGZNoz153e",
+          "name": "Siplan HUB - Backlog Comercial Secret"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "val-binary-key",
+              "name": "binary_key",
+              "type": "string",
+              "value": "={{ (() => { const keys = Object.keys($binary || {}); return keys.find((k) => k === 'file' || k.startsWith('file')) || keys[0] || 'file'; })() }}"
+            },
+            {
+              "id": "val-is-valid",
+              "name": "is_valid",
+              "type": "boolean",
+              "value": "={{ (() => { const keys = Object.keys($binary || {}); const key = keys.find((k) => k === 'file' || k.startsWith('file')) || keys[0]; const bin = key ? $binary[key] : null; if (!bin) return false; const name = String(bin.fileName || '').toLowerCase(); const ext = String(bin.fileExtension || '').toLowerCase(); const mime = String(bin.mimeType || '').toLowerCase(); const isXlsx = name.endsWith('.xlsx') || ext === 'xlsx' || mime.includes('spreadsheetml'); const parseSize = (raw) => { if (typeof raw === 'number' && Number.isFinite(raw)) return raw; const s = String(raw || '').trim(); if (!s) return 0; if (/^\\d+$/.test(s)) return Number(s); const m = s.match(/^([\\d.,]+)\\s*(b|kb|mb|gb)$/i); if (!m) return 0; const n = Number(m[1].replace(',', '.')); const u = m[2].toLowerCase(); if (u === 'gb') return n * 1073741824; if (u === 'mb') return n * 1048576; if (u === 'kb') return n * 1024; return n; }; const bytes = parseSize(bin.fileSize); return isXlsx && (bytes === 0 || bytes <= 10485760); })() }}"
+            },
+            {
+              "id": "val-error-msg",
+              "name": "validation_error",
+              "type": "string",
+              "value": "={{ (() => { const keys = Object.keys($binary || {}); const key = keys.find((k) => k === 'file' || k.startsWith('file')) || keys[0]; const bin = key ? $binary[key] : null; if (!bin) return 'Arquivo .xlsx ausente no campo multipart file.'; const name = String(bin.fileName || '').toLowerCase(); const ext = String(bin.fileExtension || '').toLowerCase(); const mime = String(bin.mimeType || '').toLowerCase(); const isXlsx = name.endsWith('.xlsx') || ext === 'xlsx' || mime.includes('spreadsheetml'); if (!isXlsx) return 'Formato invalido: envie um arquivo Excel .xlsx.'; const parseSize = (raw) => { if (typeof raw === 'number' && Number.isFinite(raw)) return raw; const s = String(raw || '').trim(); if (!s) return 0; if (/^\\d+$/.test(s)) return Number(s); const m = s.match(/^([\\d.,]+)\\s*(b|kb|mb|gb)$/i); if (!m) return 0; const n = Number(m[1].replace(',', '.')); const u = m[2].toLowerCase(); if (u === 'gb') return n * 1073741824; if (u === 'mb') return n * 1048576; if (u === 'kb') return n * 1024; return n; }; const bytes = parseSize(bin.fileSize); if (bytes > 10485760) return 'Arquivo excede o limite maximo de 10 MB.'; return ''; })() }}"
+            },
+            {
+              "id": "val-source",
+              "name": "sync_source",
+              "type": "string",
+              "value": "={{ String($('Webhook - Receber Planilha Orion').item.json.body?.source || $('Webhook - Receber Planilha Orion').item.json.source || 'n8n_webhook').trim() }}"
+            },
+            {
+              "id": "val-triggered-by",
+              "name": "triggered_by",
+              "type": "string",
+              "value": "={{ String($('Webhook - Receber Planilha Orion').item.json.body?.triggered_by || $('Webhook - Receber Planilha Orion').item.json.triggered_by || '').trim() }}"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {
+          "stripBinary": false
+        }
+      },
+      "id": "f0a27695-31ef-4b3d-8a1a-0c296389f9c9",
+      "name": "Validate Upload Input",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        272,
+        416
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "cond-valid",
+              "leftValue": "={{ $('Validate Upload Input').item.json.is_valid }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "925e3095-eee3-4f55-874b-2fcf092b99d4",
+      "name": "Check Valid Spreadsheet",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        496,
+        416
+      ]
+    },
+    {
+      "parameters": {
+        "binaryData": true,
+        "binaryPropertyName": "={{ $('Validate Upload Input').item.json.binary_key }}",
+        "dataPropertyName": "file_sha256"
+      },
+      "id": "763398f3-223f-4662-88a8-c6b4c303196a",
+      "name": "Hash Spreadsheet SHA-256",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [
+        752,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "chooseBranchMode": "waitForAll",
+        "mode": "chooseBranch",
+        "numberInputs": 3,
+        "output": "specifiedInput",
+        "useDataOfInput": "3"
+      },
+      "id": "a81b766a-0404-44fb-8864-261548314761",
+      "name": "Combine File and HUB Context",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        1024,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: false, error: 'validation_error', message: $('Validate Upload Input').item.json.validation_error || 'Arquivo .xlsx invalido.' }) }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "id": "8e275be5-e1c5-42d5-a8e5-09956df4a689",
+      "name": "Respond 400 Validation Error",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        752,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://okvufcwkophaadttmjwa.supabase.co/rest/v1/rpc/get_commercial_backlog_sync_context",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "1ae55e37-4cb8-4735-83a5-1bc4c8870c45",
+      "name": "Fetch HUB Sync Context",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        752,
+        288
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "supabaseApi": {
+          "id": "xHsaYah1jaanhiNt",
+          "name": "Supabase Siplan HUB"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: false, error: 'sync_processing_error', message: String(typeof $json.error === 'string' ? $json.error : ($json.error?.message || $json.error?.description || $json.errorMessage || $json.message || JSON.stringify($json).slice(0, 220))).replace(/R\\$\\s*[\\d.,]+/gi, '[VALOR_OMITIDO]').slice(0, 320) }) }}",
+        "options": {
+          "responseCode": 500
+        }
+      },
+      "id": "491305d2-11a8-47d3-8e99-9b7dae608b39",
+      "name": "Respond 5xx Sanitized Error",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1728,
+        288
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Motor Zero-Storage Financeiro (ADR-0002) - 100% JS puro (ZERO require/deps externas)\nfunction inflateRawPure(data) {\n  let pos = 0;\n  let bitBuf = 0;\n  let bitCount = 0;\n  const getBits = (n) => {\n    while (bitCount < n) {\n      bitBuf |= (data[pos++] || 0) << bitCount;\n      bitCount += 8;\n    }\n    const val = bitBuf & ((1 << n) - 1);\n    bitBuf >>>= n;\n    bitCount -= n;\n    return val;\n  };\n  const buildTree = (lengths) => {\n    let maxLen = 0;\n    for (let i = 0; i < lengths.length; i++) if (lengths[i] > maxLen) maxLen = lengths[i];\n    const blCount = new Int32Array(maxLen + 1);\n    for (let i = 0; i < lengths.length; i++) if (lengths[i] > 0) blCount[lengths[i]]++;\n    const nextCode = new Int32Array(maxLen + 1);\n    let code = 0;\n    for (let bits = 1; bits <= maxLen; bits++) {\n      code = (code + blCount[bits - 1]) << 1;\n      nextCode[bits] = code;\n    }\n    const table = new Map();\n    for (let sym = 0; sym < lengths.length; sym++) {\n      const len = lengths[sym];\n      if (len > 0) {\n        table.set((len << 16) | nextCode[len]++, sym);\n      }\n    }\n    return { table, maxLen };\n  };\n  const decodeSym = (tree) => {\n    let code = 0;\n    for (let len = 1; len <= tree.maxLen; len++) {\n      code = (code << 1) | getBits(1);\n      const sym = tree.table.get((len << 16) | code);\n      if (sym !== undefined) return sym;\n    }\n    throw new Error('Falha ao decodificar simbolo Huffman do arquivo .xlsx.');\n  };\n  const LEN_BASE = [3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258];\n  const LEN_EXTRA = [0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0];\n  const DIST_BASE = [1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577];\n  const DIST_EXTRA = [0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13];\n  const CL_ORDER = [16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15];\n  let fixedLitTree = null;\n  let fixedDistTree = null;\n  const out = [];\n  let bfinal = 0;\n  while (!bfinal) {\n    bfinal = getBits(1);\n    const btype = getBits(2);\n    if (btype === 0) {\n      bitBuf = 0;\n      bitCount = 0;\n      const len = data[pos] | (data[pos + 1] << 8);\n      pos += 4;\n      for (let i = 0; i < len; i++) out.push(data[pos++]);\n    } else if (btype === 1 || btype === 2) {\n      let litTree;\n      let distTree;\n      if (btype === 1) {\n        if (!fixedLitTree) {\n          const ll = new Array(288);\n          for (let i = 0; i <= 143; i++) ll[i] = 8;\n          for (let i = 144; i <= 255; i++) ll[i] = 9;\n          for (let i = 256; i <= 279; i++) ll[i] = 7;\n          for (let i = 280; i <= 287; i++) ll[i] = 8;\n          fixedLitTree = buildTree(ll);\n          fixedDistTree = buildTree(new Array(32).fill(5));\n        }\n        litTree = fixedLitTree;\n        distTree = fixedDistTree;\n      } else {\n        const hlit = getBits(5) + 257;\n        const hdist = getBits(5) + 1;\n        const hclen = getBits(4) + 4;\n        const clLengths = new Array(19).fill(0);\n        for (let i = 0; i < hclen; i++) clLengths[CL_ORDER[i]] = getBits(3);\n        const clTree = buildTree(clLengths);\n        const lengths = [];\n        while (lengths.length < hlit + hdist) {\n          const sym = decodeSym(clTree);\n          if (sym < 16) {\n            lengths.push(sym);\n          } else if (sym === 16) {\n            const rep = getBits(2) + 3;\n            const prev = lengths[lengths.length - 1];\n            for (let r = 0; r < rep; r++) lengths.push(prev);\n          } else if (sym === 17) {\n            const rep = getBits(3) + 3;\n            for (let r = 0; r < rep; r++) lengths.push(0);\n          } else {\n            const rep = getBits(7) + 11;\n            for (let r = 0; r < rep; r++) lengths.push(0);\n          }\n        }\n        litTree = buildTree(lengths.slice(0, hlit));\n        distTree = buildTree(lengths.slice(hlit));\n      }\n      while (true) {\n        const sym = decodeSym(litTree);\n        if (sym < 256) {\n          out.push(sym);\n        } else if (sym === 256) {\n          break;\n        } else {\n          const lenIdx = sym - 257;\n          const length = LEN_BASE[lenIdx] + (LEN_EXTRA[lenIdx] ? getBits(LEN_EXTRA[lenIdx]) : 0);\n          const distIdx = decodeSym(distTree);\n          const dist = DIST_BASE[distIdx] + (DIST_EXTRA[distIdx] ? getBits(DIST_EXTRA[distIdx]) : 0);\n          let start = out.length - dist;\n          for (let i = 0; i < length; i++) out.push(out[start++]);\n        }\n      }\n    } else {\n      throw new Error('Bloco deflate invalido no arquivo .xlsx.');\n    }\n  }\n  return Buffer.from(out);\n}\n\nconst DEFAULT_RULES = {\n  weight_mrr: 0.6,\n  weight_impl: 0.4,\n  maxima_mrr_threshold: 3500,\n  alta_mrr_threshold: 1500,\n  mrr_reference_ceiling: 9000,\n  impl_per_week_ceiling: 15000,\n  system_baseline_weeks: { 'Orion TN': 2, 'Orion PRO': 1, 'Orion REG': 1.5 },\n  alert_stalled_days_priority: 15,\n};\n\nconst HOLIDAYS = [\n  { start: '2026-12-25', end: '2026-12-25', label: 'Natal (25/12)' },\n  { start: '2027-01-01', end: '2027-01-01', label: 'Ano Novo (01/01)' },\n  { start: '2027-02-08', end: '2027-02-10', label: 'Carnaval (08–10/02)' },\n  { start: '2027-03-26', end: '2027-03-26', label: 'Sexta-feira Santa (26/03)' },\n  { start: '2027-04-21', end: '2027-04-21', label: 'Tiradentes (21/04)' },\n];\n\nfunction normalizeText(val) {\n  return String(val ?? '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();\n}\n\nfunction normalizeClientNameForMatch(val) {\n  return normalizeText(val)\n    .replace(/\\b0?(\\d+)(?:o|a)?\\b/g, '$1')\n    .replace(/\\btabelionato\\b|\\btabeliao\\b|\\btab\\b/g, 'tab')\n    .replace(/\\bprotesto\\b|\\bprot\\b/g, 'prot')\n    .replace(/\\bletras\\b|\\btitulos\\b|\\bde\\b|\\bdo\\b|\\bda\\b|\\bdos\\b|\\bdas\\b|\\be\\b|\\bsp\\b|\\bcomarca\\b/g, ' ')\n    .replace(/\\s+/g, ' ').trim();\n}\n\nfunction splitOrionSystems(raw) {\n  const norm = normalizeText(raw);\n  if (!norm) return [];\n  const found = new Set();\n  if (/\\borion\\s*tn\\b|\\btabnot\\b|\\bnotas\\b/.test(norm)) found.add('Orion TN');\n  if (/\\borion\\s*pro\\b|\\bprotesto\\b/.test(norm)) found.add('Orion PRO');\n  if (/\\borion\\s*reg\\b|\\breg\\s*td|\\btdpj\\b|\\btd\\s*pj\\b/.test(norm)) found.add('Orion REG');\n  return Array.from(found);\n}\n\nfunction decodeXmlEntities(s) {\n  return String(s).replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '\"').replace(/&apos;/g, \"'\")\n    .replace(/&#(\\d+);/g, (_, n) => String.fromCharCode(Number(n)))\n    .replace(/&#x([0-9a-fA-F]+);/g, (_, h) => String.fromCharCode(parseInt(h, 16)));\n}\n\nfunction colRefToIndex(ref) {\n  const letters = ref.replace(/[^A-Za-z]/g, '').toUpperCase();\n  let idx = 0;\n  for (let i = 0; i < letters.length; i++) idx = idx * 26 + (letters.charCodeAt(i) - 64);\n  return idx - 1;\n}\n\nfunction isYellowRgb(rgbRaw) {\n  const clean = String(rgbRaw || '').replace(/^#/, '').toUpperCase();\n  const hex = clean.length === 8 ? clean.slice(2) : clean;\n  if (!/^[0-9A-F]{6}$/.test(hex)) return false;\n  const r = parseInt(hex.slice(0, 2), 16);\n  const g = parseInt(hex.slice(2, 4), 16);\n  const b = parseInt(hex.slice(4, 6), 16);\n  return r >= 220 && g >= 195 && b <= 160 && Math.min(r, g) - b >= 75;\n}\n\nfunction readZipEntries(buf) {\n  let eocdOffset = -1;\n  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65558); i--) {\n    if (buf.readUInt32LE(i) === 0x06054b50) { eocdOffset = i; break; }\n  }\n  if (eocdOffset < 0) throw new Error('Arquivo .xlsx invalido (assinatura ZIP ausente).');\n  const cdSize = buf.readUInt32LE(eocdOffset + 12);\n  const cdOffset = buf.readUInt32LE(eocdOffset + 16);\n  const files = new Map();\n  let ptr = cdOffset;\n  const end = cdOffset + cdSize;\n  while (ptr < end) {\n    if (buf.readUInt32LE(ptr) !== 0x02014b50) break;\n    const method = buf.readUInt16LE(ptr + 10);\n    const compSize = buf.readUInt32LE(ptr + 20);\n    const nameLen = buf.readUInt16LE(ptr + 28);\n    const extraLen = buf.readUInt16LE(ptr + 30);\n    const commentLen = buf.readUInt16LE(ptr + 32);\n    const localHeaderOffset = buf.readUInt32LE(ptr + 42);\n    const name = buf.toString('utf8', ptr + 46, ptr + 46 + nameLen);\n    files.set(name, { method, compSize, localHeaderOffset });\n    ptr += 46 + nameLen + extraLen + commentLen;\n  }\n  return {\n    readText(name) {\n      const entry = files.get(name);\n      if (!entry) return null;\n      const lh = entry.localHeaderOffset;\n      if (buf.readUInt32LE(lh) !== 0x04034b50) return null;\n      const lhNameLen = buf.readUInt16LE(lh + 26);\n      const lhExtraLen = buf.readUInt16LE(lh + 28);\n      const dataStart = lh + 30 + lhNameLen + lhExtraLen;\n      const slice = buf.subarray(dataStart, dataStart + entry.compSize);\n      if (entry.method === 0) return slice.toString('utf8');\n      if (entry.method === 8) return inflateRawPure(slice).toString('utf8');\n      throw new Error('Metodo de compressao ZIP nao suportado: ' + entry.method);\n    },\n  };\n}\n\nfunction parseYellowStyleIndices(stylesXml) {\n  const yellowStyleIds = new Set();\n  if (!stylesXml) return yellowStyleIds;\n  const fillsMatch = stylesXml.match(/<fills\\b[^>]*>([\\s\\S]*?)<\\/fills>/);\n  const yellowFillIds = new Set();\n  if (fillsMatch) {\n    const fillTags = fillsMatch[1].match(/<fill\\b[^>]*>[\\s\\S]*?<\\/fill>/g) || [];\n    fillTags.forEach((fillXml, idx) => {\n      if (!/patternType=\"solid\"/i.test(fillXml)) return;\n      const fgMatch = fillXml.match(/<fgColor\\b([^>]*)\\/?>/);\n      if (!fgMatch) return;\n      const attrs = fgMatch[1];\n      const rgbMatch = attrs.match(/rgb=\"([^\"]+)\"/i);\n      if (rgbMatch && isYellowRgb(rgbMatch[1])) { yellowFillIds.add(idx); return; }\n      const indexedMatch = attrs.match(/indexed=\"(\\d+)\"/i);\n      if (indexedMatch && ['5', '13', '43', '44', '51'].includes(indexedMatch[1])) yellowFillIds.add(idx);\n    });\n  }\n  const xfsMatch = stylesXml.match(/<cellXfs\\b[^>]*>([\\s\\S]*?)<\\/cellXfs>/);\n  if (xfsMatch) {\n    const xfTags = xfsMatch[1].match(/<xf\\b[^>]*\\/?>/g) || [];\n    xfTags.forEach((xfXml, idx) => {\n      const fillIdMatch = xfXml.match(/fillId=\"(\\d+)\"/i);\n      if (fillIdMatch && yellowFillIds.has(Number(fillIdMatch[1]))) yellowStyleIds.add(idx);\n    });\n  }\n  return yellowStyleIds;\n}\n\nfunction parseSharedStrings(xml) {\n  if (!xml) return [];\n  const out = [];\n  const siMatches = xml.match(/<si\\b[^>]*>[\\s\\S]*?<\\/si>/g) || [];\n  for (const si of siMatches) {\n    const tMatches = [...si.matchAll(/<t\\b[^>]*>([\\s\\S]*?)<\\/t>/g)];\n    out.push(tMatches.map((m) => decodeXmlEntities(m[1])).join(''));\n  }\n  return out;\n}\n\nfunction parseExcelDate(raw) {\n  if (raw == null) return null;\n  const s = String(raw).trim();\n  if (!s) return null;\n  const iso = s.match(/^(\\d{4})-(\\d{2})-(\\d{2})/);\n  if (iso) return iso[1] + '-' + iso[2] + '-' + iso[3];\n  const br = s.match(/^(\\d{1,2})\\/(\\d{1,2})\\/(\\d{2,4})$/);\n  if (br) {\n    const year = br[3].length === 2 ? '20' + br[3] : br[3];\n    return year + '-' + br[2].padStart(2, '0') + '-' + br[1].padStart(2, '0');\n  }\n  if (/^\\d{5}(\\.\\d+)?$/.test(s)) {\n    const serial = Number(s);\n    if (serial > 30000 && serial < 70000) {\n      const utcMs = Date.UTC(1899, 11, 30) + Math.floor(serial) * 86400000;\n      return new Date(utcMs).toISOString().slice(0, 10);\n    }\n  }\n  return null;\n}\n\nfunction parseMoneyVolatile(raw) {\n  if (raw == null) return null;\n  if (typeof raw === 'number' && Number.isFinite(raw)) return raw;\n  const s = String(raw).trim();\n  if (!s || s === '-' || /^sim$/i.test(s) || /^n[aã]o$/i.test(s)) return null;\n  const cleaned = s.replace(/R\\$/gi, '').replace(/\\s+/g, '');\n  if (/^\\d{1,3}(\\.\\d{3})*,\\d{1,2}$/.test(cleaned)) return Number(cleaned.replace(/\\./g, '').replace(',', '.'));\n  if (/^\\d+,\\d{1,2}$/.test(cleaned)) return Number(cleaned.replace(',', '.'));\n  const num = Number(cleaned.replace(/,/g, ''));\n  return Number.isFinite(num) ? num : null;\n}\n\nfunction parseOrderInt(raw) {\n  if (raw == null) return 0;\n  const digits = String(raw).replace(/\\D/g, '');\n  if (!digits) return 0;\n  const n = parseInt(digits, 10);\n  return Number.isFinite(n) && n > 0 && n <= 2147483647 ? n : 0;\n}\n\nfunction rangesOverlap(s1, e1, s2, e2) {\n  if (!s1 || !s2) return false;\n  const a1 = s1.slice(0, 10);\n  const b1 = (e1 || s1).slice(0, 10);\n  const a2 = s2.slice(0, 10);\n  const b2 = (e2 || s2).slice(0, 10);\n  return a1 <= b2 && a2 <= b1;\n}\n\nconst input = $input.first();\nconst json = input.json || {};\nlet meta = {};\ntry { meta = $('Validate Upload Input').first()?.json || {}; } catch { meta = {}; }\nlet hashData = {};\ntry { hashData = $('Hash Spreadsheet SHA-256').first()?.json || {}; } catch { hashData = {}; }\nlet ctx = {};\ntry { ctx = $('Fetch HUB Sync Context').first()?.json || {}; } catch { ctx = {}; }\nconst mergedCtx = Object.keys(ctx).length ? ctx : json;\n\n// Leitura resiliente do binario .xlsx (suporta binaryMode separate, inline e Merge)\nlet buf = null;\nconst binKeys = Object.keys(input.binary || {});\nconst directKey = binKeys.find((k) => k === 'file' || k.startsWith('file')) || binKeys[0];\nif (directKey && input.binary?.[directKey]) {\n  buf = await this.helpers.getBinaryDataBuffer(0, directKey);\n}\nif (!buf) {\n  const candidates = [];\n  try { candidates.push($('Hash Spreadsheet SHA-256').first()?.binary); } catch {}\n  try { candidates.push($('Validate Upload Input').first()?.binary); } catch {}\n  try { candidates.push($('Webhook - Receber Planilha Orion').first()?.binary); } catch {}\n  for (const cand of candidates) {\n    if (!cand) continue;\n    const cKeys = Object.keys(cand);\n    const ck = cKeys.find((k) => k === 'file' || k.startsWith('file')) || cKeys[0];\n    const bObj = ck ? cand[ck] : null;\n    if (!bObj) continue;\n    if (bObj.id && this.helpers?.getBinaryStream && this.helpers?.binaryToBuffer) {\n      const stream = await this.helpers.getBinaryStream(bObj.id);\n      buf = await this.helpers.binaryToBuffer(stream);\n      break;\n    }\n    if (bObj.data) {\n      buf = Buffer.from(bObj.data, 'base64');\n      break;\n    }\n  }\n}\nif (!buf) {\n  throw new Error('Binario .xlsx nao encontrado em nenhum no upstream.');\n}\n\nconst zip = readZipEntries(buf);\n\nconst workbookXml = zip.readText('xl/workbook.xml');\nconst relsXml = zip.readText('xl/_rels/workbook.xml.rels');\nif (!workbookXml || !relsXml) throw new Error('Arquivo .xlsx invalido: xl/workbook.xml ausente.');\n\nconst sheetTags = [...workbookXml.matchAll(/<sheet\\b([^>]*)\\/?>/g)];\nlet orionRelId = null;\nlet orionSheetName = '';\nfor (const m of sheetTags) {\n  const attrs = m[1];\n  const nameMatch = attrs.match(/name=\"([^\"]+)\"/i);\n  const relMatch = attrs.match(/r:id=\"([^\"]+)\"/i);\n  if (!nameMatch || !relMatch) continue;\n  const sName = decodeXmlEntities(nameMatch[1]).trim();\n  if (normalizeText(sName) === 'orion') { orionRelId = relMatch[1]; orionSheetName = sName; break; }\n}\nif (!orionRelId) throw new Error('Aba obrigatoria \"Orion\" nao encontrada na planilha .xlsx.');\n\nconst targetMatch = relsXml.match(new RegExp('<Relationship\\\\b[^>]*Id=\"' + orionRelId + '\"[^>]*Target=\"([^\"]+)\"', 'i'))\n  || relsXml.match(new RegExp('<Relationship\\\\b[^>]*Target=\"([^\"]+)\"[^>]*Id=\"' + orionRelId + '\"', 'i'));\nif (!targetMatch) throw new Error('Nao foi possivel resolver a worksheet da aba \"Orion\".');\n\nconst targetPath = targetMatch[1].replace(/^\\/+/, '');\nconst sheetPath = targetPath.startsWith('xl/') ? targetPath : 'xl/' + targetPath;\nconst sheetXml = zip.readText(sheetPath);\nif (!sheetXml) throw new Error('Worksheet nao encontrada em ' + sheetPath + '.');\n\nconst sharedStrings = parseSharedStrings(zip.readText('xl/sharedStrings.xml'));\nconst yellowStyles = parseYellowStyleIndices(zip.readText('xl/styles.xml'));\n\nconst rowBlocks = [...sheetXml.matchAll(/<row\\b([^>]*)>([\\s\\S]*?)<\\/row>/g)];\nconst matrix = [];\nfor (const rb of rowBlocks) {\n  const rNumMatch = rb[1].match(/\\br=\"(\\d+)\"/);\n  const rowNumber = rNumMatch ? Number(rNumMatch[1]) : matrix.length + 1;\n  const cells = new Map();\n  let yellowCells = 0;\n  const cellBlocks = [...rb[2].matchAll(/<c\\b([^>]*)(?:\\/>|>([\\s\\S]*?)<\\/c>)/g)];\n  for (const cb of cellBlocks) {\n    const cAttr = cb[1];\n    const cInner = cb[2] || '';\n    const refMatch = cAttr.match(/\\br=\"([A-Z]+\\d+)\"/i);\n    if (!refMatch) continue;\n    const colIdx = colRefToIndex(refMatch[1]);\n    const typeMatch = cAttr.match(/\\bt=\"([^\"]+)\"/i);\n    const styleMatch = cAttr.match(/\\bs=\"(\\d+)\"/i);\n    if (styleMatch && yellowStyles.has(Number(styleMatch[1]))) yellowCells++;\n    const cellType = typeMatch ? typeMatch[1] : '';\n    let val = '';\n    if (cellType === 's') {\n      const vMatch = cInner.match(/<v>(\\d+)<\\/v>/);\n      if (vMatch) val = sharedStrings[Number(vMatch[1])] ?? '';\n    } else if (cellType === 'inlineStr') {\n      const tMatches = [...cInner.matchAll(/<t\\b[^>]*>([\\s\\S]*?)<\\/t>/g)];\n      val = tMatches.map((m) => decodeXmlEntities(m[1])).join('');\n    } else {\n      const vMatch = cInner.match(/<v>([\\s\\S]*?)<\\/v>/);\n      if (vMatch) val = decodeXmlEntities(vMatch[1]);\n    }\n    if (val !== '') cells.set(colIdx, val.trim());\n  }\n  matrix.push({ rowNumber, cells, yellowCells });\n}\n\nlet headerIdx = 0;\nfor (let i = 0; i < Math.min(5, matrix.length); i++) {\n  const joined = Array.from(matrix[i].cells.values()).map(normalizeText).join(' ');\n  if (joined.includes('cliente')) { headerIdx = i; break; }\n}\n\nconst colMap = {};\nif (matrix[headerIdx]) {\n  for (const [colIdx, text] of matrix[headerIdx].cells.entries()) {\n    const h = normalizeText(text);\n    if (h.includes('cliente')) colMap.client = colIdx;\n    else if (h.includes('prioridade')) colMap.priority = colIdx;\n    else if (h.includes('cod') && h.includes('pn')) colMap.codPn = colIdx;\n    else if (h === 'valor' || h.startsWith('valor ')) colMap.mrr = colIdx;\n    else if (h.includes('treinamento')) colMap.trainingDate = colIdx;\n    else if (h.includes('data de venda') || h === 'venda') colMap.saleDate = colIdx;\n    else if (h.includes('sistema')) colMap.system = colIdx;\n    else if (h.includes('pedido')) colMap.order = colIdx;\n    else if (h.includes('contrato')) colMap.contract = colIdx;\n    else if (h.includes('horas') && h.includes('implanta')) colMap.implVal = colIdx;\n    else if (h.includes('coluna1') || h.includes('observa') || h.includes('obs')) colMap.note = colIdx;\n  }\n}\n\nconst clientCol = colMap.client ?? 0;\nconst volatileRows = [];\nfor (let i = headerIdx + 1; i < matrix.length; i++) {\n  const r = matrix[i];\n  const clientName = (r.cells.get(clientCol) || '').trim();\n  if (!clientName || /^20\\d{2}$/.test(clientName)) continue;\n  const systems = splitOrionSystems(colMap.system != null ? r.cells.get(colMap.system) || '' : '');\n  if (systems.length === 0) continue;\n  const codPnRaw = colMap.codPn != null ? r.cells.get(colMap.codPn) || '' : '';\n  volatileRows.push({\n    rowNumber: r.rowNumber,\n    clientName,\n    priorityCol: colMap.priority != null ? r.cells.get(colMap.priority) || '' : '',\n    codPn: codPnRaw.trim().toUpperCase() || 'ROW_' + r.rowNumber,\n    mrrVolatile: colMap.mrr != null ? (parseMoneyVolatile(r.cells.get(colMap.mrr)) ?? 0) : 0,\n    implValVolatile: colMap.implVal != null ? parseMoneyVolatile(r.cells.get(colMap.implVal)) : null,\n    trainingDate: colMap.trainingDate != null ? parseExcelDate(r.cells.get(colMap.trainingDate)) : null,\n    saleDate: colMap.saleDate != null ? parseExcelDate(r.cells.get(colMap.saleDate)) : null,\n    systems,\n    salesOrderNumber: colMap.order != null ? parseOrderInt(r.cells.get(colMap.order)) : 0,\n    contractNumber: colMap.contract != null ? ((r.cells.get(colMap.contract) || '').trim() || null) : null,\n    extraNote: colMap.note != null ? ((r.cells.get(colMap.note) || '').trim() || null) : null,\n    isYellow: r.yellowCells >= 3,\n  });\n}\n\nconst rules = {\n  ...DEFAULT_RULES,\n  ...(mergedCtx.rules || {}),\n  system_baseline_weeks: { ...DEFAULT_RULES.system_baseline_weeks, ...(mergedCtx.rules?.system_baseline_weeks || {}) },\n};\nconst projects = Array.isArray(mergedCtx.projects) ? mergedCtx.projects : [];\nconst codPnByTicket = mergedCtx.cod_pn_by_ticket || {};\nconst vacations = Array.isArray(mergedCtx.vacations) ? mergedCtx.vacations : [];\nconst existingAgreements = new Map();\nfor (const ea of (mergedCtx.existing_agreements || [])) {\n  existingAgreements.set(ea.cod_pn + '|' + ea.system_type + '|' + (ea.sales_order_number_sheet || 0), { reason: ea.commercial_agreement_reason || null });\n}\n\nconst projectIntervals = [];\nfor (const p of projects) {\n  if (p.implementation_phase1?.responsible && p.implementation_phase1?.startDate) {\n    projectIntervals.push({ projectId: p.id, clientName: p.client_name, responsible: p.implementation_phase1.responsible.trim(), startDate: p.implementation_phase1.startDate.slice(0, 10), endDate: (p.implementation_phase1.endDate || p.implementation_phase1.startDate).slice(0, 10) });\n  }\n  if (p.implementation_phase2?.responsible && p.implementation_phase2?.startDate) {\n    projectIntervals.push({ projectId: p.id, clientName: p.client_name, responsible: p.implementation_phase2.responsible.trim(), startDate: p.implementation_phase2.startDate.slice(0, 10), endDate: (p.implementation_phase2.endDate || p.implementation_phase2.startDate).slice(0, 10) });\n  }\n}\n\nconst entries = [];\nfor (const row of volatileRows) {\n  const clientNorm = normalizeClientNameForMatch(row.clientName);\n  const fullNoteNorm = normalizeText(row.clientName + ' ' + (row.extraNote || ''));\n  const doNotPrioritize = /nao\\s*priorizar/.test(fullNoteNorm);\n  const deliveredOnlyPro = /entregue\\s*so\\s*o\\s*protesto/.test(fullNoteNorm);\n  const sheetPriorityMarked = Boolean(row.priorityCol && !/^n[aã]o$/i.test(row.priorityCol.trim()));\n  const baselineWeeks = row.systems.reduce((acc, s) => acc + Number(rules.system_baseline_weeks[s] ?? 1.5), 0);\n  const mrrScore = Math.min(100, Math.round((Math.log1p(Math.max(0, row.mrrVolatile)) / Math.log1p(rules.mrr_reference_ceiling)) * 100));\n  const implPerWeek = row.implValVolatile != null && baselineWeeks > 0 ? row.implValVolatile / baselineWeeks : null;\n  const implScore = implPerWeek != null ? Math.min(100, Math.round((implPerWeek / rules.impl_per_week_ceiling) * 100)) : Math.min(85, Math.round(mrrScore * 0.85));\n  const internalWeighted = Math.min(99, Math.max(1, Math.round(rules.weight_mrr * mrrScore + rules.weight_impl * implScore)));\n\n  for (const sys of row.systems) {\n    let matched = null;\n    let matchMethod = 'unmatched';\n    if (row.salesOrderNumber > 0) {\n      matched = projects.find((p) => p.system_type === sys && Number(p.sales_order_number || 0) === row.salesOrderNumber) || null;\n      if (matched) matchMethod = 'sales_order';\n    }\n    if (!matched && row.codPn && !row.codPn.startsWith('ROW_')) {\n      matched = projects.find((p) => {\n        if (p.system_type !== sys) return false;\n        const tPn = p.ticket_number ? codPnByTicket[p.ticket_number] : null;\n        return tPn && tPn.toUpperCase() === row.codPn.toUpperCase();\n      }) || null;\n      if (matched) matchMethod = 'cod_pn';\n    }\n    if (!matched && clientNorm.length >= 4) {\n      matched = projects.find((p) => {\n        if (p.system_type !== sys) return false;\n        const pNorm = normalizeClientNameForMatch(p.client_name);\n        return pNorm === clientNorm || (pNorm.length >= 6 && (pNorm.includes(clientNorm) || clientNorm.includes(pNorm)));\n      }) || null;\n      if (matched) matchMethod = 'fuzzy_name';\n    }\n\n    const divergences = [];\n    if (matched) {\n      if (row.salesOrderNumber > 0 && matched.sales_order_number && Number(matched.sales_order_number) !== row.salesOrderNumber) {\n        divergences.push({ type: 'Nº Pedido', detail: 'Planilha informa pedido ' + row.salesOrderNumber + ', mas o HUB registra ' + matched.sales_order_number + '.' });\n      }\n      const hubPn = matched.ticket_number ? codPnByTicket[matched.ticket_number] : null;\n      if (hubPn && row.codPn && !row.codPn.startsWith('ROW_') && hubPn.toUpperCase() !== row.codPn.toUpperCase()) {\n        divergences.push({ type: 'Cód. PN', detail: 'Planilha informa ' + row.codPn + ', mas o 0800/HUB registra ' + hubPn + '.' });\n      }\n    } else if (row.salesOrderNumber > 0) {\n      const otherSys = projects.find((p) => Number(p.sales_order_number || 0) === row.salesOrderNumber && !row.systems.includes(p.system_type));\n      if (otherSys) {\n        divergences.push({ type: 'Sistema', detail: 'Planilha lista \"' + sys + '\" no pedido ' + row.salesOrderNumber + ', mas no HUB consta \"' + otherSys.system_type + '\".' });\n      }\n    }\n\n    let sheetStatus = 'pending';\n    if (row.isYellow) sheetStatus = 'awaiting_billing';\n    else if (doNotPrioritize) sheetStatus = 'do_not_prioritize';\n    else if (deliveredOnlyPro && sys === 'Orion PRO') sheetStatus = 'partial_delivered';\n\n    const entryKey = row.codPn + '|' + sys + '|' + row.salesOrderNumber;\n    const existingAgreement = existingAgreements.get(entryKey);\n    const isAgreement = Boolean(existingAgreement) || sheetPriorityMarked;\n    const agreementReason = existingAgreement?.reason || (sheetPriorityMarked ? 'Prioridade indicada na planilha comercial (' + row.priorityCol + ')' : null);\n\n    let priorityLevel = 'padrao';\n    let internalRankOrder = 400;\n    const priorityReasons = [];\n    if (isAgreement) {\n      priorityLevel = 'acordo_comercial';\n      internalRankOrder = 100;\n      priorityReasons.push('Acordo Comercial negociado diretamente com o cliente');\n    } else if (doNotPrioritize || (matched?.global_status === 'blocked' && row.mrrVolatile < rules.alta_mrr_threshold)) {\n      priorityLevel = 'aguardar';\n      internalRankOrder = 500;\n      priorityReasons.push(doNotPrioritize ? 'Marcado como \"não priorizar\" na planilha comercial' : 'Projeto pausado no HUB aguardando retomada');\n    } else if (row.mrrVolatile >= rules.maxima_mrr_threshold) {\n      priorityLevel = 'maxima';\n      internalRankOrder = 299 - internalWeighted;\n      priorityReasons.push('Altíssimo impacto no faturamento mensal e de implantação');\n      if (implPerWeek != null && implPerWeek >= rules.impl_per_week_ceiling * 0.7) {\n        priorityReasons.push('Alto volume de implantação para o porte do sistema');\n      }\n    } else if (row.mrrVolatile >= rules.alta_mrr_threshold) {\n      priorityLevel = 'alta';\n      internalRankOrder = 399 - internalWeighted;\n      priorityReasons.push('Impacto financeiro relevante no faturamento mensal');\n    } else {\n      priorityLevel = 'padrao';\n      internalRankOrder = 400;\n      if (row.systems.length > 1) priorityReasons.push('Combo multi-sistema normalizado pelo esforço — fila cronológica');\n      priorityReasons.push(row.saleDate ? 'Fluxo cronológico pela Data de Venda (' + row.saleDate.split('-').reverse().join('/') + ')' : 'Fluxo cronológico padrão');\n    }\n\n    const criticalityFlags = [];\n    if (!matched && sheetStatus === 'pending') {\n      criticalityFlags.push({ level: 'warn', text: 'Pré-Projeto Comercial sem cadastro ativo em /projects no HUB (' + sys + ').' });\n    }\n    for (const div of divergences) {\n      criticalityFlags.push({ level: 'warn', text: 'Divergência (' + div.type + '): ' + div.detail });\n    }\n    if (matched) {\n      const legacyNorm = normalizeText(matched.legacy_system);\n      if (['acordo_comercial', 'maxima', 'alta'].includes(priorityLevel) && /\\b(viscon|argon|mam\\s*cart)\\b/.test(legacyNorm) && matched.conversion_status !== 'done') {\n        criticalityFlags.push({ level: 'warn', text: 'Gargalo de conversão: legado concorrente (' + matched.legacy_system + ') sem conversão concluída.' });\n      }\n      if (matched.infra_status === 'blocked' || matched.infra_status === 'waiting_adjustment') {\n        criticalityFlags.push({ level: 'warn', text: 'Infraestrutura bloqueada ou aguardando adequação.' });\n      }\n      if (matched.adherence_status === 'blocked' || matched.adherence_status === 'waiting_adjustment') {\n        criticalityFlags.push({ level: 'warn', text: 'Aderência bloqueada ou em adequação.' });\n      }\n      const p1 = matched.implementation_phase1;\n      if (p1?.responsible && p1?.startDate) {\n        const resp = p1.responsible.trim();\n        const sDate = p1.startDate.slice(0, 10);\n        const eDate = (p1.endDate || p1.startDate).slice(0, 10);\n        for (const other of projectIntervals) {\n          if (other.projectId === matched.id) continue;\n          if (other.responsible === resp && rangesOverlap(sDate, eDate, other.startDate, other.endDate)) {\n            criticalityFlags.push({ level: 'danger', text: 'Conflito de agenda (' + resp + '): sobrepõe ' + other.clientName + ' (' + other.startDate + ' a ' + other.endDate + ').' });\n            break;\n          }\n        }\n        for (const vac of vacations) {\n          if (vac.implantador_name === resp && rangesOverlap(sDate, eDate, vac.start_date, vac.end_date)) {\n            criticalityFlags.push({ level: 'danger', text: 'Conflito de férias (' + resp + '): sobrepõe período ' + vac.start_date + ' a ' + vac.end_date + '.' });\n          }\n        }\n        for (const hol of HOLIDAYS) {\n          if (rangesOverlap(sDate, eDate, hol.start, hol.end)) {\n            criticalityFlags.push({ level: 'warn', text: 'Feriado no período planejado: ' + hol.label + '.' });\n          }\n        }\n      }\n    }\n\n    entries.push({\n      cod_pn: row.codPn,\n      client_name_sheet: row.clientName,\n      system_type: sys,\n      sales_order_number_sheet: row.salesOrderNumber,\n      contract_number: row.contractNumber,\n      sale_date: row.saleDate,\n      training_date_sheet: row.trainingDate,\n      sheet_status: sheetStatus,\n      partial_delivery_note: row.extraNote,\n      matched_project_id: matched?.id ?? null,\n      match_method: matchMethod,\n      divergences,\n      priority_level: priorityLevel,\n      internal_rank_order: internalRankOrder,\n      priority_reasons: priorityReasons,\n      commercial_agreement: isAgreement,\n      commercial_agreement_reason: agreementReason,\n      criticality_flags: criticalityFlags,\n    });\n  }\n}\n\nconst serialized = JSON.stringify(entries);\nif (/R\\$\\s*\\d/.test(serialized) || /\"mrrVolatile\"|\"implValVolatile\"/.test(serialized)) {\n  throw new Error('Violacao Zero-Storage Financeiro detectada antes da persistencia.');\n}\n\nreturn [{\n  json: {\n    sheet_found: orionSheetName,\n    p_entries: entries,\n    p_run: {\n      source: meta.sync_source || json.sync_source || 'n8n_webhook',\n      file_sha256: hashData.file_sha256 || json.file_sha256 || null,\n      triggered_by: meta.triggered_by || json.triggered_by || null,\n      rows_read: volatileRows.length,\n      status: 'success',\n    },\n  },\n}];\n"
+      },
+      "id": "42ba7b4a-8ce1-453e-85d7-d4af180c7985",
+      "name": "Parse Orion and Compute Farois",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1248,
+        240
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://okvufcwkophaadttmjwa.supabase.co/rest/v1/rpc/apply_commercial_backlog_sync",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ p_entries: $('Parse Orion and Compute Farois').item.json.p_entries, p_run: $('Parse Orion and Compute Farois').item.json.p_run }) }}",
+        "options": {
+          "timeout": 25000
+        }
+      },
+      "id": "faeebab8-24d3-4227-bfd8-c906f817c00f",
+      "name": "Persist Backlog to Supabase",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1504,
+        48
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "supabaseApi": {
+          "id": "xHsaYah1jaanhiNt",
+          "name": "Supabase Siplan HUB"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true, zeroStorage: true, sheetFound: $('Parse Orion and Compute Farois').item.json.sheet_found, ...$('Persist Backlog to Supabase').item.json }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "deaad599-5c09-4266-87b9-beb794a90362",
+      "name": "Respond 200 Success",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1728,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook - Receber Planilha Orion": {
+      "main": [
+        [
+          {
+            "node": "Validate Upload Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Upload Input": {
+      "main": [
+        [
+          {
+            "node": "Check Valid Spreadsheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Valid Spreadsheet": {
+      "main": [
+        [
+          {
+            "node": "Hash Spreadsheet SHA-256",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Fetch HUB Sync Context",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Combine File and HUB Context",
+            "type": "main",
+            "index": 2
+          }
+        ],
+        [
+          {
+            "node": "Respond 400 Validation Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Combine File and HUB Context": {
+      "main": [
+        [
+          {
+            "node": "Parse Orion and Compute Farois",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch HUB Sync Context": {
+      "main": [
+        [
+          {
+            "node": "Combine File and HUB Context",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond 5xx Sanitized Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Orion and Compute Farois": {
+      "main": [
+        [
+          {
+            "node": "Persist Backlog to Supabase",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond 5xx Sanitized Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Persist Backlog to Supabase": {
+      "main": [
+        [
+          {
+            "node": "Respond 200 Success",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond 5xx Sanitized Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hash Spreadsheet SHA-256": {
+      "main": [
+        [
+          {
+            "node": "Combine File and HUB Context",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "timezone": "America/Sao_Paulo",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "none",
+    "binaryMode": "separate"
+  },
+  "nodeGroups": [
+    {
+      "id": "ad77177e-6877-446f-97dd-28beb26bb05c",
+      "name": "Validacao de Entrada",
+      "nodeNames": [
+        "Validate Upload Input",
+        "Check Valid Spreadsheet"
+      ],
+      "description": "Valida anexo .xlsx (<= 10 MB), preserva binario, identifica chave e roteia entradas invalidas."
+    },
+    {
+      "id": "96f11b9b-6cf2-4471-8df8-848a2b10e7f7",
+      "name": "Motor Zero-Storage (Aba Orion)",
+      "nodeNames": [
+        "Combine File and HUB Context",
+        "Parse Orion and Compute Farois"
+      ],
+      "description": "Combina binario com contexto do HUB, le estritamente aba Orion, calcula 5 Farois e descarta R$."
+    }
+  ],
+  "tags": [
+    {
+      "id": "GpUR56Wuxljo53pX",
+      "name": "siplan-hub"
+    },
+    {
+      "id": "Rr8bbd7L5vbgrKAO",
+      "name": "comercial"
+    },
+    {
+      "id": "PCvv0YyJ6SKPZ8yr",
+      "name": "priorizacao"
+    }
+  ]
+}

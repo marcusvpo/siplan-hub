@@ -14,7 +14,8 @@ import type {
 
 export interface UseNotificationsOptions {
   userId?: string;
-  team?: TeamArea;
+  team?: TeamArea | string;
+  teams?: string[];
   category?: 'all' | 'operational' | 'changelog';
   stage?: NotificationStage;
   priority?: NotificationPriority;
@@ -28,6 +29,7 @@ export function useNotifications(options: UseNotificationsOptions = {}) {
   const { 
     userId, 
     team, 
+    teams,
     category = 'all', 
     stage, 
     priority, 
@@ -36,6 +38,20 @@ export function useNotifications(options: UseNotificationsOptions = {}) {
     adminMode = false,
     showToasts = false,
   } = options;
+
+  const effectiveTeamsKey = useMemo(() => {
+    const set = new Set<string>();
+    if (team && team.trim()) set.add(team.trim());
+    for (const item of teams || []) {
+      if (item && item.trim()) set.add(item.trim());
+    }
+    return Array.from(set).sort().join(',');
+  }, [team, teams]);
+
+  const effectiveTeams = useMemo(
+    () => (effectiveTeamsKey ? effectiveTeamsKey.split(',') : []),
+    [effectiveTeamsKey]
+  );
 
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -88,8 +104,10 @@ export function useNotifications(options: UseNotificationsOptions = {}) {
         if (userId) {
           orFilters.push(`user_id.eq.${userId}`);
         }
-        if (team) {
-          orFilters.push(`team.eq.${team}`);
+        if (effectiveTeams.length === 1) {
+          orFilters.push(`team.eq.${effectiveTeams[0]}`);
+        } else if (effectiveTeams.length > 1) {
+          orFilters.push(`team.in.(${effectiveTeams.join(',')})`);
         }
         // Se a busca permitir novidades, traz as novidades globais
         if (category === 'all' || category === 'changelog') {
@@ -155,7 +173,7 @@ export function useNotifications(options: UseNotificationsOptions = {}) {
     } finally {
       setLoading(false);
     }
-  }, [userId, team, category, stage, priority, onlyUnread, limit, adminMode, hasPermissionFunc]);
+  }, [userId, effectiveTeams, category, stage, priority, onlyUnread, limit, adminMode, hasPermissionFunc]);
 
   const markAsRead = useCallback(async (notificationId: string) => {
     try {
@@ -285,7 +303,9 @@ export function useNotifications(options: UseNotificationsOptions = {}) {
           
           const isChangelog = newNotif.category === 'changelog' || (newNotif.type as string)?.startsWith('release_');
           const belongsToUser = userId && newNotif.user_id === userId;
-          const belongsToTeam = team && newNotif.team === team;
+          const belongsToTeam = Boolean(
+            newNotif.team && effectiveTeams.includes(String(newNotif.team))
+          );
           
           if (!adminMode && !belongsToUser && !belongsToTeam && !isChangelog) return;
 
@@ -336,7 +356,7 @@ export function useNotifications(options: UseNotificationsOptions = {}) {
         supabase.removeChannel(channel);
       }
     };
-  }, [fetchNotifications, userId, team, adminMode, showToasts, hasPermissionFunc]);
+  }, [fetchNotifications, userId, effectiveTeams, adminMode, showToasts, hasPermissionFunc]);
 
   // Contadores separados por tipo
   const operationalUnreadCount = useMemo(() => {

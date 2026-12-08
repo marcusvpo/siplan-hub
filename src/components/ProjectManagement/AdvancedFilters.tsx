@@ -60,6 +60,8 @@ import {
   ChevronDown,
   Rocket,
   FileSearch,
+  Flag,
+  AlertTriangle,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
@@ -69,8 +71,13 @@ import {
   StageFilter,
   StageStatusFilter,
   ViewPreset,
+  CommercialFarolFilter,
 } from "@/stores/filterStore";
 import { getStageStatusOptions } from "@/lib/project-stage-filters";
+import {
+  getPriorityFarolMeta,
+  PRIORITY_FAROL_LIST,
+} from "@/utils/commercial-priority-farol";
 
 interface AdvancedFiltersProps {
   leaders: string[];
@@ -78,6 +85,7 @@ interface AdvancedFiltersProps {
   onCompare?: () => void;
   selectedCount?: number;
   onOpenNotesSearch?: () => void;
+  showCommercialPriority?: boolean;
 }
 
 export function AdvancedFilters({
@@ -86,6 +94,7 @@ export function AdvancedFilters({
   onCompare,
   selectedCount = 0,
   onOpenNotesSearch,
+  showCommercialPriority = false,
 }: AdvancedFiltersProps) {
   const {
     searchQuery,
@@ -102,6 +111,8 @@ export function AdvancedFilters({
     setProjectLeader,
     systemType,
     setSystemType,
+    commercialFarol,
+    setCommercialFarol,
     sortOrder,
     setSortOrder,
     dateFrom,
@@ -129,6 +140,7 @@ export function AdvancedFilters({
     currentStage !== "all" && stageStatus !== "all",
     projectLeader !== "",
     systemType !== "",
+    showCommercialPriority && commercialFarol !== "all",
     dateFrom !== "",
     dateTo !== "",
   ].filter(Boolean).length;
@@ -146,6 +158,15 @@ export function AdvancedFilters({
     label: string;
     icon: React.ReactNode;
   }[] = [
+    ...(showCommercialPriority
+      ? [
+          {
+            value: "commercial-priority" as SortOrder,
+            label: "Prioridade Comercial",
+            icon: <Flag className="h-4 w-4 text-primary" />,
+          },
+        ]
+      : []),
     {
       value: "alpha-asc",
       label: "Nome (A-Z)",
@@ -270,6 +291,38 @@ export function AdvancedFilters({
 
         {/* Right: Controls */}
         <div className="flex w-full flex-wrap items-center gap-1.5 sm:w-auto">
+          {showCommercialPriority && (
+            <Select
+              value={commercialFarol}
+              onValueChange={(value) => setCommercialFarol(value as CommercialFarolFilter)}
+            >
+              <SelectTrigger
+                data-testid="commercial-farol-filter"
+                aria-label="Filtrar por Farol de Prioridade"
+                className="h-10 w-full min-w-0 text-xs sm:h-9 sm:w-[195px]"
+              >
+                <SelectValue placeholder="Farol de Prioridade" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Farol: Todos</SelectItem>
+                {PRIORITY_FAROL_LIST.map((farol) => (
+                  <SelectItem key={farol.level} value={farol.level}>
+                    <span className="inline-flex items-center gap-2">
+                      <span className={cn("h-2 w-2 shrink-0 rounded-full", farol.dotClass)} />
+                      <span>{farol.label}</span>
+                    </span>
+                  </SelectItem>
+                ))}
+                <SelectItem value="with_alerts">
+                  <span className="inline-flex items-center gap-2">
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-500" />
+                    <span>Com Alertas / Conflitos</span>
+                  </span>
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          )}
+
           {/* Free-text Notes Search Trigger (left of Ordenar) */}
           {onOpenNotesSearch && (
             <Button
@@ -724,6 +777,23 @@ export function AdvancedFilters({
                 size="icon"
                 className="h-4 w-4 hover:bg-transparent"
                 onClick={() => setSystemType("")}
+              >
+                <X className="h-3 w-3" />
+              </Button>
+            </Badge>
+          )}
+          {showCommercialPriority && commercialFarol !== "all" && (
+            <Badge variant="secondary" className="max-w-full gap-1.5 pr-1">
+              Farol:{" "}
+              {commercialFarol === "with_alerts"
+                ? "Com Alertas / Conflitos"
+                : getPriorityFarolMeta(commercialFarol).label}
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-4 w-4 hover:bg-transparent"
+                aria-label="Limpar filtro de farol"
+                onClick={() => setCommercialFarol("all")}
               >
                 <X className="h-3 w-3" />
               </Button>

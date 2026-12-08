@@ -21,6 +21,7 @@ import { formatConfirmationTimestamp } from "@/utils/implementation-phase1";
 interface ImplementationStageFormProps {
   stage: ImplementationStageV2;
   canEditProjects: boolean;
+  systemType?: string;
   onUpdatePhase: (phase: "phase1" | "phase2", updates: Partial<ImplementationPhase>) => void;
 }
 
@@ -29,6 +30,7 @@ interface PhaseFormProps {
   label: string;
   phase: ImplementationPhase | undefined;
   canEditProjects: boolean;
+  systemType?: string;
   onUpdatePhase: (phase: "phase1" | "phase2", updates: Partial<ImplementationPhase>) => void;
   badgeClass: string;
   titleColor: string;
@@ -43,6 +45,7 @@ function ImplementationPhaseForm({
   label,
   phase,
   canEditProjects,
+  systemType,
   onUpdatePhase,
   badgeClass,
   titleColor,
@@ -237,6 +240,7 @@ function ImplementationPhaseForm({
             value={phase?.responsible || ""}
             onChange={(v) => onUpdatePhase(phaseKey, { responsible: v })}
             disabled={!canEditProjects}
+            stageContext={{ role: "implementation", systemType }}
             placeholder={phaseKey === "phase1" ? "Responsável principal..." : "Selecione o responsável..."}
             className="h-9 border border-input bg-background text-foreground hover:bg-neutral-50/50 dark:hover:bg-neutral-900/50 focus-visible:ring-1 focus-visible:ring-ring text-xs"
           />
@@ -303,6 +307,7 @@ function ImplementationPhaseForm({
                     value={assign.responsible || ""}
                     onChange={(val) => handleUpdateAdditionalResponsible(index, { responsible: val })}
                     disabled={!canEditProjects}
+                    stageContext={{ role: "implementation", systemType }}
                     placeholder="Selecione o implantador..."
                     className="h-8 text-xs bg-background"
                   />
@@ -382,6 +387,7 @@ function ImplementationPhaseForm({
 export function ImplementationStageForm({
   stage,
   canEditProjects,
+  systemType,
   onUpdatePhase,
 }: ImplementationStageFormProps) {
   return (
@@ -392,6 +398,7 @@ export function ImplementationStageForm({
         label="Fase 1"
         phase={stage.phase1}
         canEditProjects={canEditProjects}
+        systemType={systemType}
         onUpdatePhase={onUpdatePhase}
         badgeClass="bg-neutral-500 dark:bg-neutral-700"
         titleColor="text-neutral-800 dark:text-neutral-300"
@@ -407,6 +414,7 @@ export function ImplementationStageForm({
         label="Fase 2"
         phase={stage.phase2}
         canEditProjects={canEditProjects}
+        systemType={systemType}
         onUpdatePhase={onUpdatePhase}
         badgeClass="bg-neutral-500 dark:bg-neutral-700"
         titleColor="text-neutral-800 dark:text-neutral-300"

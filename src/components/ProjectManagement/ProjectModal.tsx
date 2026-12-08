@@ -16,9 +16,20 @@ import { RoadmapManager } from "./RoadmapManager";
 import { Chamado0800Tab } from "./Tabs/Chamado0800Tab";
 import { PosImplantacaoTab } from "./Tabs/PosImplantacaoTab";
 import { SecondaryProductsTab } from "./Tabs/SecondaryProductsTab";
+import { ProjectTransitionTab } from "./Tabs/ProjectTransitionTab";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Pencil, X, Maximize2, PlayCircle, CheckCircle2, Calendar, ExternalLink, PackageCheck } from "lucide-react";
+import {
+  Pencil,
+  X,
+  Maximize2,
+  PlayCircle,
+  CheckCircle2,
+  Calendar,
+  PackageCheck,
+  AlertCircle,
+  AlertTriangle,
+} from "lucide-react";
 import { format } from "date-fns";
 import { useContext, useEffect, useState } from "react";
 import { QueryClientContext } from "@tanstack/react-query";
@@ -32,6 +43,10 @@ import { OrionAdminAnimatedButton } from "./OrionAdminAnimatedButton";
 import { SiplanSkillsHeaderButton } from "./SiplanSkillsHeaderButton";
 import { cn } from "@/lib/utils";
 import { recordProjectButtonLog, recordProjectViewLog } from "@/services/projectLogService";
+import { CommercialPriorityPanel } from "./CommercialPriorityPanel";
+import { useProjectCommercialBacklog } from "@/hooks/useCommercialBacklog";
+import type { CommercialBacklogEntryRow } from "@/integrations/supabase/types";
+import { getPriorityFarolMeta, parseCriticalityFlags } from "@/utils/commercial-priority-farol";
 
 interface ProjectModalProps {
   project: Partial<ProjectV2> | null;
@@ -40,6 +55,7 @@ interface ProjectModalProps {
   onUpdate: (project: ProjectV2) => void;
   initialTab?: string;
   initialStepId?: string;
+  commercialEntry?: CommercialBacklogEntryRow | null;
 }
 
 export function ProjectModal({
@@ -49,11 +65,13 @@ export function ProjectModal({
   onUpdate,
   initialTab,
   initialStepId,
+  commercialEntry: commercialEntryProp,
 }: ProjectModalProps) {
   const [isEditing, setIsEditing] = useState(false);
   const [activeTab, setActiveTab] = useState(initialTab || "general");
   const [activeStepId, setActiveStepId] = useState<string | undefined>(initialStepId);
   const [targetSecondaryProduct, setTargetSecondaryProduct] = useState<string | null>(null);
+  const [isCommercialPopupOpen, setIsCommercialPopupOpen] = useState(false);
   const queryClient = useContext(QueryClientContext) ?? undefined;
 
   useEffect(() => {
@@ -62,6 +80,7 @@ export function ProjectModal({
       setActiveStepId(initialStepId);
       setIsEditing(false);
       setTargetSecondaryProduct(null);
+      setIsCommercialPopupOpen(false);
       if (initialProject?.id) {
         void recordProjectViewLog(initialProject.id, "modal", queryClient);
       }
@@ -137,7 +156,15 @@ export function ProjectModal({
     }, 280);
   };
 
-  const { canEditProjects } = usePermissions();
+  const { canEditProjects, hasPermission } = usePermissions();
+  const canViewCommercial =
+    typeof hasPermission === "function"
+      ? hasPermission("commercial_prioritization", "view")
+      : false;
+  const canEditCommercial =
+    typeof hasPermission === "function"
+      ? hasPermission("commercial_prioritization", "edit")
+      : false;
   const navigate = useNavigate();
 
   // Always fetch fresh full details
@@ -146,6 +173,28 @@ export function ProjectModal({
   );
 
   const displayProject = fullProject || (initialProject as ProjectV2); // Fallback to initial for header if loading
+
+  const { data: fetchedCommercialEntry } = useProjectCommercialBacklog(
+    open && canViewCommercial ? displayProject?.id : null,
+    open && canViewCommercial,
+  );
+
+  const rawCommercialEntry = canViewCommercial
+    ? fetchedCommercialEntry !== undefined
+      ? fetchedCommercialEntry
+      : (commercialEntryProp ?? null)
+    : null;
+  const activeCommercialEntry =
+    rawCommercialEntry && rawCommercialEntry.sheet_status !== "removed_from_sheet"
+      ? rawCommercialEntry
+      : null;
+  const commercialFarolMeta = activeCommercialEntry
+    ? getPriorityFarolMeta(activeCommercialEntry.priority_level)
+    : null;
+  const commercialFlags = activeCommercialEntry
+    ? parseCriticalityFlags(activeCommercialEntry.criticality_flags)
+    : [];
+  const hasCommercialDanger = commercialFlags.some((flag) => flag.level === "danger");
 
   const isModelosTN = displayProject?.systemType === "Modelos TN";
 
@@ -201,11 +250,15 @@ export function ProjectModal({
   if (!initialProject && !fullProject) return null;
 
   return (
+    <>
     <Dialog
       open={open}
       onOpenChange={(val) => {
         onOpenChange(val);
-        if (!val) setIsEditing(false);
+        if (!val) {
+          setIsEditing(false);
+          setIsCommercialPopupOpen(false);
+        }
       }}
     >
       <DialogContent data-testid="project-details-modal" className="flex h-[calc(100dvh-1rem)] max-h-[calc(100dvh-1rem)] w-[calc(100vw-1rem)] max-w-full flex-col gap-0 overflow-hidden p-0 sm:h-[90vh] sm:max-h-[90vh] sm:w-[90vw] sm:overflow-visible">
@@ -288,6 +341,41 @@ export function ProjectModal({
                 >
                   {displayProject?.systemType || "..."}
                 </Badge>
+
+                {commercialFarolMeta && (
+                  <button
+                    type="button"
+                    data-testid="modal-header-farol-badge"
+                    onClick={() => setIsCommercialPopupOpen(true)}
+                    className={cn(
+                      "inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-semibold shadow-sm transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+                      commercialFarolMeta.badgeClass,
+                    )}
+                    title="Clique para abrir Prioridade Comercial, Provocações e Acordo Comercial"
+                  >
+                    <span
+                      className={cn("h-2 w-2 shrink-0 rounded-full", commercialFarolMeta.dotClass)}
+                    />
+                    <span>{commercialFarolMeta.label}</span>
+                    {commercialFlags.length > 0 && (
+                      <span
+                        className={cn(
+                          "inline-flex items-center gap-0.5 rounded px-1 py-0 text-[10px] font-bold",
+                          hasCommercialDanger
+                            ? "bg-rose-600/15 text-rose-700 dark:text-rose-300"
+                            : "bg-amber-500/20 text-amber-800 dark:text-amber-300",
+                        )}
+                      >
+                        {hasCommercialDanger ? (
+                          <AlertCircle className="h-3 w-3 shrink-0" />
+                        ) : (
+                          <AlertTriangle className="h-3 w-3 shrink-0" />
+                        )}
+                        {commercialFlags.length}
+                      </span>
+                    )}
+                  </button>
+                )}
 
                 {displayProject?.products?.map((product) => (
                   <button
@@ -428,29 +516,8 @@ export function ProjectModal({
                 <option value="logs">Logs</option>
                 <option value="roadmap">Roadmap</option>
                 <option value="pos_analysis">Análise pós-implantação</option>
+                <option value="transition">Transição (DTC)</option>
               </select>
-              <Button
-                variant="outline"
-                size="icon"
-                className="h-9 w-9 shrink-0"
-                aria-label="Abrir transição do projeto"
-                onClick={() => {
-                  if (displayProject?.id) {
-                    void recordProjectButtonLog({
-                      projectId: displayProject.id,
-                      category: "stages",
-                      tabLabel: "Cabeçalho do Modal",
-                      buttonLabel: "Transição",
-                      message: 'Botão "Transição" acionado no modal do projeto',
-                      queryClient,
-                    });
-                    navigate(`/implantadores/transicao?project=${displayProject.id}`);
-                    onOpenChange(false);
-                  }
-                }}
-              >
-                <ExternalLink className="h-3.5 w-3.5" />
-              </Button>
               {canEditProjects && (
                 <Button
                   variant={isEditing ? "secondary" : "outline"}
@@ -547,28 +614,12 @@ export function ProjectModal({
                 >
                   Análise Pós-Implantação
                 </TabsTrigger>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (displayProject?.id) {
-                      void recordProjectButtonLog({
-                        projectId: displayProject.id,
-                        category: "stages",
-                        tabLabel: "Cabeçalho do Modal",
-                        buttonLabel: "Transição",
-                        message: 'Botão "Transição" acionado no modal do projeto',
-                        queryClient,
-                      });
-                      navigate(`/implantadores/transicao?project=${displayProject.id}`);
-                      onOpenChange(false);
-                    }
-                  }}
-                  className="h-full rounded-none border-b-2 border-transparent px-2 text-muted-foreground hover:text-primary/80 hover:border-border/50 transition-all duration-200 flex items-center gap-1.5 whitespace-nowrap text-sm font-medium"
-                  title="Abrir a Transição (DTC) deste projeto"
+                <TabsTrigger
+                  value="transition"
+                  className="h-full rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent px-2 text-muted-foreground hover:text-primary/80 hover:border-border/50 data-[state=active]:text-foreground transition-all duration-200 whitespace-nowrap"
                 >
-                  Transição
-                  <ExternalLink className="h-3.5 w-3.5" />
-                </button>
+                  Transição (DTC)
+                </TabsTrigger>
                 <div className="flex items-center h-full ml-auto">
                   {canEditProjects && (
                   <Button
@@ -646,6 +697,12 @@ export function ProjectModal({
                   <TabsContent value="pos_analysis" className="m-0 h-full">
                     <PosImplantacaoTab project={fullProject} />
                   </TabsContent>
+                  <TabsContent value="transition" className="m-0 h-full">
+                    <ProjectTransitionTab
+                      project={fullProject}
+                      onNavigateAway={() => onOpenChange(false)}
+                    />
+                  </TabsContent>
                   {hasChamado0800 && (
                     <TabsContent value="chamado_0800" className="m-0 h-full">
                       <Chamado0800Tab project={fullProject} />
@@ -658,6 +715,32 @@ export function ProjectModal({
         )}
       </DialogContent>
     </Dialog>
+
+    {activeCommercialEntry && (
+      <Dialog open={isCommercialPopupOpen} onOpenChange={setIsCommercialPopupOpen}>
+        <DialogContent
+          data-testid="commercial-priority-popup"
+          className="max-h-[90dvh] w-[calc(100vw-1rem)] max-w-2xl overflow-y-auto p-4 sm:p-6"
+        >
+          <DialogHeader>
+            <DialogTitle>Prioridade Comercial &amp; Provocações</DialogTitle>
+            <DialogDescription className="break-words">
+              {displayProject?.clientName} — classificação qualitativa e radar operacional (Zero-Storage Financeiro).
+            </DialogDescription>
+          </DialogHeader>
+          <CommercialPriorityPanel
+            entry={activeCommercialEntry}
+            canEdit={canEditCommercial}
+            onOpenPrioritizationPage={() => {
+              setIsCommercialPopupOpen(false);
+              onOpenChange(false);
+              navigate("/commercial/priorizacao");
+            }}
+          />
+        </DialogContent>
+      </Dialog>
+    )}
+    </>
   );
 }
 

@@ -12,13 +12,15 @@ describe("integração da Central de Trabalho", () => {
     const help = readSource("src/constants/pageHelpRegistry.ts");
     const breadcrumbs = readSource("src/components/Layout/Breadcrumbs.tsx");
     const sidebar = readSource("src/components/Layout/AppSidebar.tsx");
+    const sidebarNav = readSource("src/constants/sidebarNavigation.ts");
 
     expect(app).toContain('path="/meu-dia"');
     expect(app).toContain('<RequirePermission resource="work_center">');
     expect(menu).toContain('permissionKey: "work_center"');
     expect(help).toContain('route: "/meu-dia"');
     expect(breadcrumbs).toContain('"meu-dia": "Meu Dia"');
-    expect(sidebar).toContain('hasPermission("work_center", "view")');
+    expect(sidebar).toContain("resolveVisibleNavigation");
+    expect(sidebarNav).toContain('permissionKey: "work_center"');
   });
 
   it("nasce responsiva e compatível com o PWA", () => {
@@ -100,6 +102,7 @@ describe("integração da Central de Trabalho", () => {
     const app = readSource("src/App.tsx");
     const menu = readSource("src/constants/menuItems.ts");
     const sidebar = readSource("src/components/Layout/AppSidebar.tsx");
+    const sidebarNav = readSource("src/constants/sidebarNavigation.ts");
     const permissions = readSource("src/constants/permissions.ts");
     const help = readSource("src/constants/pageHelpRegistry.ts");
     const types = readSource("src/integrations/supabase/types.ts");
@@ -110,7 +113,8 @@ describe("integração da Central de Trabalho", () => {
     expect(app).toContain('path="/meu-dia/quadro"');
     expect(app).toContain('<RequirePermission resource="work_board">');
     expect(menu).toContain('permissionKey: "work_board"');
-    expect(sidebar).toContain('hasPermission("work_board", "view")');
+    expect(sidebar).toContain("resolveVisibleNavigation");
+    expect(sidebarNav).toContain('permissionKey: "work_board"');
     expect(help).toContain('route: "/meu-dia/quadro"');
     expect(permissions).toContain('resource: "work_board"');
     expect(types).toContain('TableName extends "my_day_board_cards"');

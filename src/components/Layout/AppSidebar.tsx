@@ -1,1625 +1,659 @@
-import { useState, useEffect } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import {
+  LogOut,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Search,
+  Shield,
+  UserCircle,
+} from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useTheme } from "@/hooks/use-theme";
-import { useProjectsV2 } from "@/hooks/useProjectsV2";
-import { Link, useLocation } from "react-router-dom";
 import { usePermissions } from "@/hooks/usePermissions";
-import { cn } from "@/lib/utils";
-import { Button } from "@/components/ui/button";
-import {
-  Home,
-  Layers,
-  ChevronLeft,
-  ChevronRight,
-  FolderKanban,
-  Database,
-  ChevronDown,
-  Users,
-  BarChart3,
-  LogOut,
-  Calendar as CalendarIcon,
-  Rocket,
-  Briefcase,
-  FolderClosed,
-  Contact,
-  UserCircle,
-  Cog,
-  AlertCircle,
-  FileText,
-  ClipboardList,
-  LayoutGrid,
-  LayoutDashboard,
-  History,
-  FileEdit,
-  BookOpen,
-  FileCheck,
-  Sparkles,
-  Headset,
-  LifeBuoy,
-  Building2,
-  ListChecks,
-  MapPin,
-  Star,
-  Settings2,
-  Bot,
-  Link2,
-  Clock3,
-  ListTodo,
-  Columns3,
-  Newspaper,
-  PackageCheck,
-  ServerCog,
-} from "lucide-react";
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible";
-import { UserProfileDrawer } from "./UserProfileDrawer";
-import { Sidebar as ShadcnSidebar, useSidebar } from "@/components/ui/sidebar";
 import { useCopilot } from "@/hooks/useCopilot";
+import { useMyOperationalProfile } from "@/hooks/useOperationalMapping";
+import { Sidebar as ShadcnSidebar, useSidebar } from "@/components/ui/sidebar";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import { SystemColorDot } from "@/components/Operational/OperationalBadges";
+import { cn } from "@/lib/utils";
+import {
+  countDomainItems,
+  findActiveDomainId,
+  flattenVisibleItems,
+  resolveVisibleNavigation,
+  type SidebarDomain,
+} from "@/constants/sidebarNavigation";
+import { UserProfileDrawer } from "./UserProfileDrawer";
+import { SidebarMonogram, SidebarWordmark } from "./Sidebar/SidebarBrandMark";
+import { SidebarNavList } from "./Sidebar/SidebarNavList";
+import { SidebarFlyout } from "./Sidebar/SidebarFlyout";
+import { SidebarCommandPalette } from "./Sidebar/SidebarCommandPalette";
+import { SidebarMobileDrawer } from "./Sidebar/SidebarMobileDrawer";
+
+const PIN_STORAGE_PREFIX = "siplan-sidebar-pins:";
+
+function loadPinnedPaths(userId?: string): string[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(`${PIN_STORAGE_PREFIX}${userId ?? "anon"}`);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((item): item is string => typeof item === "string")
+      : [];
+  } catch {
+    return [];
+  }
+}
 
 export function AppSidebar() {
   const { state, toggleSidebar, setOpenMobile, isMobile } = useSidebar();
   const collapsed = state === "collapsed";
   const location = useLocation();
-  const { signOut } = useAuth();
+  const navigate = useNavigate();
+  const { user, fullName, team, role, signOut } = useAuth();
+  const { data: myOpProfile } = useMyOperationalProfile();
   const { theme } = useTheme();
-  const { projects } = useProjectsV2();
+  const { hasAccess: hasCopilotAccess } = useCopilot();
+  const { hasPermission, canManageUsers } = usePermissions();
 
-  // Auto-retract mobile sidebar on navigation
+  const canAccessAdmin =
+    role === "admin" || hasPermission("admin_panel", "view") || canManageUsers;
+
+  const visibleDomains = useMemo(
+    () =>
+      resolveVisibleNavigation({
+        hasPermission,
+        hasCopilotAccess,
+        canAccessAdmin,
+      }),
+    [hasPermission, hasCopilotAccess, canAccessAdmin],
+  );
+
+  const visibleItems = useMemo(
+    () => flattenVisibleItems(visibleDomains),
+    [visibleDomains],
+  );
+
+  const mainDomains = useMemo(
+    () => visibleDomains.filter((domain) => !domain.isAdminDomain),
+    [visibleDomains],
+  );
+
+  const adminDomain = useMemo(
+    () => visibleDomains.find((domain) => domain.isAdminDomain) ?? null,
+    [visibleDomains],
+  );
+
+  const [activeDomainId, setActiveDomainId] = useState<string>(() =>
+    findActiveDomainId(location.pathname, visibleDomains),
+  );
+  const [closedGroups, setClosedGroups] = useState<Set<string>>(() => new Set());
+  const [pinnedPaths, setPinnedPaths] = useState<string[]>(() =>
+    loadPinnedPaths(user?.id),
+  );
+  const [isProfileOpen, setIsProfileOpen] = useState(false);
+  const [cmdOpen, setCmdOpen] = useState(false);
+  const [footerHovered, setFooterHovered] = useState(false);
+
+  // Flyout state (collapsed desktop mode)
+  const [flyout, setFlyout] = useState<{
+    domain: SidebarDomain;
+    rect: DOMRect;
+  } | null>(null);
+  const flyoutTimerRef = useRef<number | null>(null);
+
+  // Sliding active indicator refs
+  const railNavRef = useRef<HTMLDivElement>(null);
+  const [indicatorStyle, setIndicatorStyle] = useState<{
+    top: number;
+    opacity: number;
+    color: string;
+  }>({ top: 0, opacity: 0, color: "var(--nav-active-bar)" });
+
+  // Sync pinned paths when user changes
   useEffect(() => {
+    setPinnedPaths(loadPinnedPaths(user?.id));
+  }, [user?.id]);
+
+  // Sync active domain when route changes
+  useEffect(() => {
+    const matchedDomain = findActiveDomainId(location.pathname, visibleDomains);
+    setActiveDomainId(matchedDomain);
     if (isMobile) {
       setOpenMobile(false);
     }
-  }, [location.pathname, isMobile, setOpenMobile]);
-  const [isDashboardOpen, setIsDashboardOpen] = useState(
-    location.pathname.startsWith("/dashboard") ||
-      location.pathname.startsWith("/deployments/tickets"),
-  );
-  const [isWorkCenterOpen, setIsWorkCenterOpen] = useState(
-    location.pathname.startsWith("/meu-dia"),
-  );
-  const [isImplantacaoOpen, setIsImplantacaoOpen] = useState(
-    location.pathname === "/implantacao" ||
-      location.pathname === "/projects" ||
-      location.pathname === "/calendar" ||
-      location.pathname === "/reports" ||
-      location.pathname === "/deployments" ||
-      location.pathname === "/deployments/secondary-products" ||
-      location.pathname === "/deployments/latest",
-  );
-  const [isOrionTNModelsOpen, setIsOrionTNModelsOpen] = useState(
-    location.pathname.startsWith("/orion-tn-models"),
-  );
-  const [isProjectsSubMenuOpen, setIsProjectsSubMenuOpen] = useState(
-    location.pathname.startsWith("/orion-tn-models/"),
-  );
-  const [isProfileOpen, setIsProfileOpen] = useState(false);
-  const [isImplantadoresOpen, setIsImplantadoresOpen] = useState(
-    location.pathname.startsWith("/implantadores"),
-  );
-  const [isSdOpen, setIsSdOpen] = useState(
-    location.pathname.startsWith("/sd"),
-  );
-  const [isCsCxOpen, setIsCsCxOpen] = useState(
-    location.pathname.startsWith("/cs-cx"),
-  );
-  const [isAssistentesOpen, setIsAssistentesOpen] = useState(
-    location.pathname.startsWith("/assistentes"),
-  );
-  const [isAtualizacoesOpen, setIsAtualizacoesOpen] = useState(
-    location.pathname.startsWith("/atualizacoes"),
-  );
+    setFlyout(null);
+  }, [location.pathname, visibleDomains, isMobile, setOpenMobile]);
 
-  const isActive = (path: string) => location.pathname === path;
+  // Global Ctrl+K / Cmd+K and custom header trigger
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setCmdOpen((prev) => !prev);
+      }
+      if (event.key === "Escape") {
+        setFlyout(null);
+      }
+    };
+    const onOpenCmd = () => setCmdOpen(true);
+
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("siplan:open-command-palette", onOpenCmd);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("siplan:open-command-palette", onOpenCmd);
+    };
+  }, []);
+
+  // Cleanup flyout timer
+  useEffect(() => {
+    return () => {
+      if (flyoutTimerRef.current) window.clearTimeout(flyoutTimerRef.current);
+    };
+  }, []);
+
+  const activeDomain = useMemo(() => {
+    return (
+      visibleDomains.find((domain) => domain.id === activeDomainId) ??
+      visibleDomains[0]
+    );
+  }, [visibleDomains, activeDomainId]);
+
+  // Update sliding rail indicator position
+  useLayoutEffect(() => {
+    const container = railNavRef.current;
+    if (!container) return;
+    const activeButton = container.querySelector<HTMLButtonElement>(
+      `[data-rail-domain="${activeDomain?.id ?? ""}"]`,
+    );
+    if (!activeButton || activeDomain?.isAdminDomain) {
+      setIndicatorStyle((prev) => ({ ...prev, opacity: 0 }));
+      return;
+    }
+    const y = activeButton.offsetTop + (activeButton.offsetHeight - 20) / 2;
+    setIndicatorStyle({
+      top: y,
+      opacity: 1,
+      color: `var(--nav-accent-${activeDomain.accent})`,
+    });
+  }, [activeDomain, mainDomains.length, collapsed]);
 
   const isDark =
     theme === "dark" ||
     (theme === "system" &&
+      typeof window !== "undefined" &&
       window.matchMedia("(prefers-color-scheme: dark)").matches);
-      
-  const { hasAccess: hasCopilotAccess } = useCopilot();
-  const { hasPermission } = usePermissions();
-  const canViewImplantacao = hasPermission("menu_implantacao", "view");
-  const canViewAgendaAnalistas = hasPermission("calendar_analysts", "view") || hasPermission("menu_calendario", "view");
-  const canViewComercial = hasPermission("menu_comercial", "view");
-  const canViewConversao = hasPermission("menu_conversao", "view");
-  const canViewOrion = hasPermission("menu_orion", "view");
-  const canViewSd = hasPermission("menu_sd", "view");
-  const canViewAssistentes = hasPermission("menu_assistentes", "view");
-  const canViewAtualizacoes = hasPermission("menu_atualizacoes", "view");
-  const canViewDashboard = hasPermission("dashboard", "view");
-  const canViewWorkCenter = hasPermission("work_center", "view");
-  const canViewWorkBoard = hasPermission("work_board", "view");
-  const canViewDashboardView = hasPermission("dashboard_view", "view");
-  const canViewKanban = hasPermission("kanban", "view");
-  const canViewPosPanorama = hasPermission("pos_panorama", "view");
-  const canViewPosPanoramaGeral = hasPermission("pos_panorama_geral", "view");
-  const canViewImplantadores = hasPermission("menu_implantadores", "view");
-  const canViewCsCx = hasPermission("menu_cs_cx", "view");
-  const can = (resource: string) => hasPermission(resource, "view");
 
-  // Ter o menu não significa ter as telas dentro dele. Sem isto, um perfil com
-  // menu_x mas sem nenhum subitem veria um grupo vazio, e o ícone do modo
-  // colapsado levaria direto pra "Acesso negado".
-  const primeiraRota = (...opcoes: [string, string][]) =>
-    opcoes.find(([resource]) => can(resource))?.[1];
+  const toggleGroup = useCallback((groupId: string) => {
+    setClosedGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(groupId)) next.delete(groupId);
+      else next.add(groupId);
+      return next;
+    });
+  }, []);
 
-  const rotaDashboard = primeiraRota(
-    ["dashboard_view", "/dashboard/indicadores"],
-    ["kanban", "/dashboard/kanban"],
-    ["pos_panorama", "/dashboard/pos-implantacao"],
-    ["pos_panorama_geral", "/dashboard/pos-panorama-geral"],
-    ["chamados_query", "/deployments/tickets"],
-    ["chamados_legacy_query", "/deployments/tickets-legacy"],
-  );
-  const rotaImplantacao = primeiraRota(
-    ["projects", "/projects"],
-    ["calendar_projects", "/calendar"],
-    ["secondary_products", "/deployments/secondary-products"],
-    ["environment_config", "/deployments/environment-config"],
-    ["reports", "/reports"],
-    ["deployments_next", "/deployments"],
-    ["deployments_latest", "/deployments/latest"],
-  );
-  const rotaComercial = primeiraRota(
-    ["commercial_customers", "/commercial/customers"],
-    ["commercial_blockers", "/commercial/blockers"],
-    ["commercial_contacts", "/commercial/contacts"],
-    ["commercial_checklists", "/commercial/checklists"],
-  );
-  const rotaConversao = primeiraRota(
-    ["conversion_home", "/conversion/atividades"],
-    ["conversion_engines", "/conversion/engines"],
-  );
-  const rotaSd = primeiraRota(
-    ["sd_solutions", "/sd/solucoes"],
-    ["sd_time_entries", "/sd/horas"],
-    ["sd_time_management", "/sd/consulta-horas"],
-    ["sd_attendance_bi", "/sd/bi-atendimento"],
-    ["sd_closures", "/sd/encerramentos"],
-  );
-  const rotaOrion = primeiraRota(
-    ["orion_dashboard", "/orion-tn-models/dashboard"],
-    ["orion_projects", "/orion-tn-models/projects"],
-    ["orion_editor", "/orion-tn-models/editor"],
-  );
-  const rotaImplantadores = primeiraRota(
-    ["implantadores_aderencia", "/implantadores/aderencia"],
-    ["implantadores_aderencia_finalizadas", "/implantadores/aderencia/finalizadas"],
-    ["conversion_homologation", "/implantadores/homologation"],
-    ["implantadores_treinamento", "/implantadores/treinamento"],
-    ["implantadores_transicao", "/implantadores/transicao"],
-  );
-  const rotaCsCx = primeiraRota(
-    ["cs_cx_home", "/cs-cx"],
-    ["cs_cx_registros", "/cs-cx/registros"],
-    ["cs_cx_cartorios", "/cs-cx/cartorios"],
-    ["cs_cx_contatos", "/cs-cx/contatos"],
-    ["cs_cx_agendamentos", "/cs-cx/agendamentos"],
-    ["cs_cx_rotinas", "/cs-cx/rotinas"],
-    ["cs_cx_visitas", "/cs-cx/visitas"],
-    ["cs_cx_nps", "/cs-cx/nps"],
-    ["cs_cx_reports", "/cs-cx/relatorios"],
-    ["cs_cx_admin", "/cs-cx/admin"],
-  );
-  const rotaAssistentes = primeiraRota(
-    ["assistants_knowledge", "/assistentes/conhecimento"],
-    ["pos_ai_logs", "/assistentes/logs"],
-    ["pos_ai_logs", "/assistentes/links-chats"],
-  );
-  const rotaAtualizacoes = primeiraRota(
-    ["orion_updates", "/atualizacoes/inicio"],
-    ["orion_updates_management", "/atualizacoes/gestao"],
+  const togglePin = useCallback(
+    (path: string) => {
+      setPinnedPaths((prev) => {
+        const exists = prev.includes(path);
+        const next = exists ? prev.filter((p) => p !== path) : [path, ...prev];
+        try {
+          window.localStorage.setItem(
+            `${PIN_STORAGE_PREFIX}${user?.id ?? "anon"}`,
+            JSON.stringify(next),
+          );
+        } catch {
+          // ignore storage quota errors
+        }
+        return next;
+      });
+    },
+    [user?.id],
   );
 
-  const mostrarDashboard = canViewDashboard && !!rotaDashboard;
-  const mostrarImplantacao = canViewImplantacao && !!rotaImplantacao;
-  const mostrarComercial = canViewComercial && !!rotaComercial;
-  const mostrarConversao = canViewConversao && !!rotaConversao;
-  const mostrarSd = canViewSd && !!rotaSd;
-  const mostrarOrion = canViewOrion && !!rotaOrion;
-  const mostrarImplantadores = canViewImplantadores && !!rotaImplantadores;
-  const mostrarCsCx = canViewCsCx && !!rotaCsCx;
-  const mostrarAssistentes = canViewAssistentes && !!rotaAssistentes;
-  const mostrarAtualizacoes = canViewAtualizacoes && !!rotaAtualizacoes;
-  
-  const logoSrc = isDark
-    ? "/assets/Siplan_logo_branco.png"
-    : "/assets/Siplan_logo.png";
+  const pinnedSet = useMemo(() => new Set(pinnedPaths), [pinnedPaths]);
+  const pinnedItems = useMemo(() => {
+    const byPath = new Map(visibleItems.map((item) => [item.path, item]));
+    return pinnedPaths
+      .map((path) => byPath.get(path))
+      .filter((item): item is NonNullable<typeof item> => Boolean(item));
+  }, [pinnedPaths, visibleItems]);
 
-  const orionTNProjects = projects.filter(
-    (p) => p.systemType === "Orion TN" || p.systemType === "OrionTN" || p.systemType === "Modelos TN",
-  );
+  const openFlyout = useCallback((domain: SidebarDomain, el: HTMLElement) => {
+    if (flyoutTimerRef.current) window.clearTimeout(flyoutTimerRef.current);
+    setFlyout({ domain, rect: el.getBoundingClientRect() });
+  }, []);
+
+  const scheduleCloseFlyout = useCallback(() => {
+    if (flyoutTimerRef.current) window.clearTimeout(flyoutTimerRef.current);
+    flyoutTimerRef.current = window.setTimeout(() => setFlyout(null), 200);
+  }, []);
+
+  const cancelCloseFlyout = useCallback(() => {
+    if (flyoutTimerRef.current) window.clearTimeout(flyoutTimerRef.current);
+  }, []);
+
+  // Identity data for unified footer
+  const sidebarName =
+    fullName?.trim() ||
+    (user?.user_metadata?.full_name as string | undefined) ||
+    user?.email?.split("@")[0] ||
+    "Perfil";
+  const sidebarInitials = sidebarName
+    .split(" ")
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0])
+    .join("")
+    .toUpperCase();
+  const primaryRoleLabel =
+    myOpProfile?.roles?.[0]?.name ||
+    (team === "implementation" ? "Implantação BKO" : team || "Colaborador");
+  const orionList = myOpProfile?.orionSystems ?? [];
+  const legacyCount = myOpProfile?.legacySystems?.length ?? 0;
+
+  if (!activeDomain) {
+    return null;
+  }
+
+  const DomainHeaderIcon = activeDomain.icon;
+  const domainAccentVars = {
+    "--dom-accent": `var(--nav-accent-${activeDomain.accent})`,
+    "--dom-tint": `var(--nav-tint-${activeDomain.accent})`,
+  } as React.CSSProperties;
 
   return (
-    <ShadcnSidebar
-      collapsible="icon"
-      className="border-r border-border/40 bg-sidebar/70 backdrop-blur-md shadow-xl shadow-black/5"
-    >
-      <div className="h-16 flex items-center justify-between px-6 border-b border-border/40 bg-sidebar/50 backdrop-blur-sm shrink-0">
-        {!collapsed && (
-          <div className="flex items-center gap-2">
-            <img
-              src={logoSrc}
-              alt="Siplan Logo"
-              className="h-8 w-auto transition-all duration-300 ease-in-out opacity-100"
-              key={logoSrc}
-            />
-            <span className="font-black text-xl tracking-tight bg-gradient-to-r from-primary to-rose-600 bg-clip-text text-transparent">
-              HUB
-            </span>
-          </div>
-        )}
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={toggleSidebar}
-          className={cn(
-            "h-8 w-8 rounded-full hover:bg-primary/10 hover:text-primary transition-colors hidden md:flex",
-            collapsed ? "mx-auto" : "",
-          )}
-        >
-          {collapsed ? (
-            <ChevronRight className="h-4 w-4" />
-          ) : (
-            <ChevronLeft className="h-4 w-4" />
-          )}
-        </Button>
-      </div>
-
-      <div className="flex-1 py-4 space-y-2 overflow-y-auto">
-        {/* Início */}
-        <div className="px-2">
-          <Link to="/">
-            <Button
-              variant={isActive("/") ? "secondary" : "ghost"}
-              className={cn(
-                "w-full justify-start gap-3",
-                collapsed ? "justify-center px-0" : "",
-              )}
-              title="Início"
+    <>
+      <ShadcnSidebar
+        collapsible="icon"
+        className="border-r border-[var(--nav-panel-border)] bg-transparent shadow-none"
+      >
+        {isMobile ? (
+          <SidebarMobileDrawer
+            visibleDomains={visibleDomains}
+            activeDomain={activeDomain}
+            onSelectDomain={setActiveDomainId}
+            pathname={location.pathname}
+            closedGroups={closedGroups}
+            onToggleGroup={toggleGroup}
+            onCloseMobile={() => setOpenMobile(false)}
+            onOpenCommandPalette={() => setCmdOpen(true)}
+            onOpenProfile={() => setIsProfileOpen(true)}
+            onSignOut={() => signOut()}
+            sidebarName={sidebarName}
+            sidebarInitials={sidebarInitials}
+            primaryRoleLabel={primaryRoleLabel}
+            orionList={orionList}
+            legacyCount={legacyCount}
+          />
+        ) : (
+          <div
+            data-testid="sidebar-dual-rail"
+            className="flex h-full w-full overflow-hidden bg-[var(--nav-panel-bg)]"
+          >
+            {/* PRIMARY RAIL (52px fixed) */}
+            <nav
+              aria-label="Macro-domínios"
+              className="relative z-10 flex h-full w-[52px] shrink-0 flex-col items-center border-r border-[var(--nav-rail-border)] bg-[var(--nav-rail-bg)]"
             >
-              <Home className="h-5 w-5" />
-              {!collapsed && <span>Início</span>}
-            </Button>
-          </Link>
-        </div>
+              {/* Top Monogram Slot */}
+              <div className="flex h-[52px] w-full shrink-0 items-center justify-center border-b border-[var(--nav-rail-border)]">
+                <Link to="/" title="Siplan HUB — Início" aria-label="Ir para Início">
+                  <SidebarMonogram />
+                </Link>
+              </div>
 
-        {/* Agenda dos Analistas (Destaque Principal com Contorno e Cor Vermelho Leve) */}
-        {canViewAgendaAnalistas && (
-          <div className="px-2">
-            <Link to="/agenda-analistas">
-              <Button
-                variant="ghost"
-                className={cn(
-                  "w-full justify-start gap-3 border transition-all duration-200",
-                  "border-rose-300/70 bg-rose-50/70 text-rose-700 hover:bg-rose-100/80 hover:text-rose-800 hover:border-rose-400",
-                  "dark:border-rose-900/50 dark:bg-rose-950/25 dark:text-rose-300 dark:hover:bg-rose-950/45 dark:hover:text-rose-200 dark:hover:border-rose-800/80",
-                  isActive("/agenda-analistas") &&
-                    "bg-rose-100/90 text-rose-800 font-semibold border-rose-400 shadow-sm dark:bg-rose-900/40 dark:text-rose-100 dark:border-rose-700",
-                  collapsed ? "justify-center px-0" : "",
-                )}
-                title="Agenda dos Analistas"
+              {/* Domain Icons with Sliding Active Indicator */}
+              <div
+                ref={railNavRef}
+                className="scrollbar-none relative flex w-full flex-1 flex-col items-center gap-1 overflow-y-auto py-2.5"
               >
-                <CalendarIcon className="h-5 w-5 text-rose-600 dark:text-rose-400 shrink-0" />
-                {!collapsed && (
-                  <span className="font-semibold tracking-tight">Agenda dos Analistas</span>
-                )}
-              </Button>
-            </Link>
-          </div>
-        )}
+                <span
+                  aria-hidden="true"
+                  style={{
+                    transform: `translateY(${indicatorStyle.top}px)`,
+                    opacity: indicatorStyle.opacity,
+                    backgroundColor: indicatorStyle.color,
+                  }}
+                  className="pointer-events-none absolute left-0 top-0 h-5 w-[3px] rounded-r transition-[transform,opacity,background-color] duration-200 ease-out"
+                />
 
-        {/* Central de Trabalho */}
-        {canViewWorkCenter && (
-          <div className="px-2">
-            {!collapsed ? (
-              <Collapsible open={isWorkCenterOpen} onOpenChange={setIsWorkCenterOpen} className="space-y-1">
-                <CollapsibleTrigger asChild>
-                  <Button variant="ghost" className="w-full justify-between hover:bg-muted/50" title="Central de Trabalho / Meu Dia">
-                    <div className="flex items-center gap-3"><ListTodo className="h-5 w-5" /><span>Meu Dia</span></div>
-                    <ChevronDown className={cn("h-4 w-4 transition-transform", isWorkCenterOpen && "rotate-180")} />
-                  </Button>
-                </CollapsibleTrigger>
-                <CollapsibleContent className="space-y-1 pl-4 animate-in slide-in-from-top-2">
-                  <div className="pb-2 pt-1">
-                    <Link to="/meu-dia">
-                      <Button variant={isActive("/meu-dia") ? "secondary" : "ghost"} size="sm" className="h-9 w-full justify-start gap-3">
-                        <ListTodo className="h-4 w-4" /><span>Visão geral</span>
-                      </Button>
-                    </Link>
-                    {canViewWorkBoard && (
-                      <Link to="/meu-dia/quadro">
-                        <Button variant={isActive("/meu-dia/quadro") ? "secondary" : "ghost"} size="sm" className="h-9 w-full justify-start gap-3">
-                          <Columns3 className="h-4 w-4" /><span>Meu Quadro</span>
-                        </Button>
-                      </Link>
-                    )}
-                  </div>
-                </CollapsibleContent>
-              </Collapsible>
-            ) : (
-              <Link to="/meu-dia">
-                <Button variant={location.pathname.startsWith("/meu-dia") ? "secondary" : "ghost"} className="w-full justify-center px-0" title="Central de Trabalho / Meu Dia">
-                  <ListTodo className="h-5 w-5" />
-                </Button>
-              </Link>
-            )}
-          </div>
-        )}
-
-        {/* Copiloto (IA) - so aparece para usuarios habilitados */}
-        {hasCopilotAccess && (
-          <div className="px-2">
-            <Link to="/copilot">
-              <Button
-                variant={isActive("/copilot") ? "secondary" : "ghost"}
-                className={cn(
-                  "w-full justify-start gap-3",
-                  collapsed ? "justify-center px-0" : "",
-                )}
-                title="Copiloto Operacional"
-              >
-                <Sparkles className="h-5 w-5" />
-                {!collapsed && <span>Copiloto</span>}
-              </Button>
-            </Link>
-          </div>
-        )}
-
-        {/* Dashboard Group */}
-        {mostrarDashboard && (
-        <div className="px-2">
-          {!collapsed ? (
-            <Collapsible
-              open={isDashboardOpen}
-              onOpenChange={setIsDashboardOpen}
-              className="space-y-1"
-            >
-              <CollapsibleTrigger asChild>
-                <Button
-                  variant="ghost"
-                  className="w-full justify-between hover:bg-muted/50"
-                  title="Dashboard"
-                >
-                  <div className="flex items-center gap-3">
-                    <LayoutGrid className="h-5 w-5" />
-                    <span>Dashboard</span>
-                  </div>
-                  <ChevronDown
-                    className={cn(
-                      "h-4 w-4 transition-transform",
-                      isDashboardOpen ? "transform rotate-180" : "",
-                    )}
-                  />
-                </Button>
-              </CollapsibleTrigger>
-              <CollapsibleContent className="space-y-1 pl-4 animate-in slide-in-from-top-2">
-                <div className="pt-1 pb-2">
-                  <Link to="/dashboard">
-                    <Button
-                      variant={isActive("/dashboard") ? "secondary" : "ghost"}
-                      size="sm"
-                      className="w-full justify-start gap-3 h-9"
+                {mainDomains.map((domain) => {
+                  const Icon = domain.icon;
+                  const isSelected = domain.id === activeDomain.id;
+                  const btn = (
+                    <button
+                      key={domain.id}
+                      type="button"
+                      data-rail-domain={domain.id}
+                      aria-label={domain.title}
+                      aria-current={isSelected ? "true" : undefined}
+                      onClick={(event) => {
+                        setActiveDomainId(domain.id);
+                        if (collapsed) {
+                          openFlyout(domain, event.currentTarget);
+                        } else {
+                          setFlyout(null);
+                        }
+                      }}
+                      onMouseEnter={(event) => {
+                        if (collapsed) openFlyout(domain, event.currentTarget);
+                      }}
+                      onMouseLeave={() => {
+                        if (collapsed) scheduleCloseFlyout();
+                      }}
+                      style={
+                        isSelected
+                          ? {
+                              color: `var(--nav-accent-${domain.accent})`,
+                              backgroundColor: "var(--nav-rail-active-bg)",
+                              boxShadow: "var(--nav-rail-active-shadow)",
+                            }
+                          : undefined
+                      }
+                      className={cn(
+                        "relative flex h-9 w-9 items-center justify-center rounded-[9px] text-[var(--nav-rail-icon)] transition-colors duration-150 hover:bg-[var(--nav-rail-hover-bg)] hover:text-[var(--nav-rail-hover-icon)]",
+                        isSelected && "font-semibold",
+                      )}
                     >
-                      <LayoutGrid className="h-4 w-4" />
-                      <span>Visão Geral</span>
-                    </Button>
-                  </Link>
-                  {canViewDashboardView && (
-                    <Link to="/dashboard/indicadores">
-                      <Button
-                        variant={isActive("/dashboard/indicadores") ? "secondary" : "ghost"}
-                        size="sm"
-                        className="w-full justify-start gap-3 h-9"
+                      <Icon className="h-[18px] w-[18px]" />
+                    </button>
+                  );
+
+                  if (collapsed) return btn;
+
+                  return (
+                    <Tooltip key={domain.id}>
+                      <TooltipTrigger asChild>{btn}</TooltipTrigger>
+                      <TooltipContent side="right" className="text-xs font-semibold">
+                        {domain.title}
+                      </TooltipContent>
+                    </Tooltip>
+                  );
+                })}
+              </div>
+
+              {/* Rail Utilities (Search, Admin, Expand when collapsed) */}
+              <div className="flex w-full shrink-0 flex-col items-center gap-1 border-t border-[var(--nav-rail-border)] py-1.5">
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      onClick={() => setCmdOpen(true)}
+                      aria-label="Busca rápida (Ctrl+K)"
+                      className="flex h-9 w-9 items-center justify-center rounded-[9px] text-[var(--nav-rail-icon)] transition-colors hover:bg-[var(--nav-rail-hover-bg)] hover:text-[var(--nav-rail-hover-icon)]"
+                    >
+                      <Search className="h-[15px] w-[15px]" />
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent side="right" className="text-xs font-semibold">
+                    Busca rápida (Ctrl+K)
+                  </TooltipContent>
+                </Tooltip>
+
+                {adminDomain && (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <button
+                        type="button"
+                        data-rail-domain="admin"
+                        aria-label="Administração"
+                        aria-current={activeDomain.id === "admin" ? "true" : undefined}
+                        onClick={(event) => {
+                          setActiveDomainId("admin");
+                          if (collapsed) {
+                            openFlyout(adminDomain, event.currentTarget);
+                          } else {
+                            setFlyout(null);
+                          }
+                        }}
+                        onMouseEnter={(event) => {
+                          if (collapsed) openFlyout(adminDomain, event.currentTarget);
+                        }}
+                        onMouseLeave={() => {
+                          if (collapsed) scheduleCloseFlyout();
+                        }}
+                        style={
+                          activeDomain.id === "admin"
+                            ? {
+                                color: "var(--nav-accent-slate)",
+                                backgroundColor: "var(--nav-rail-active-bg)",
+                                boxShadow: "var(--nav-rail-active-shadow)",
+                              }
+                            : undefined
+                        }
+                        className="flex h-9 w-9 items-center justify-center rounded-[9px] text-[var(--nav-rail-icon)] transition-colors hover:bg-[var(--nav-rail-hover-bg)] hover:text-[var(--nav-rail-hover-icon)]"
                       >
-                        <BarChart3 className="h-4 w-4" />
-                        <span>Dashboard</span>
-                      </Button>
-                    </Link>
-                  )}
-                  {canViewKanban && (
-                    <Link to="/dashboard/kanban">
-                      <Button
-                        variant={isActive("/dashboard/kanban") ? "secondary" : "ghost"}
-                        size="sm"
-                        className="w-full justify-start gap-3 h-9"
+                        <Shield className="h-[15px] w-[15px]" />
+                      </button>
+                    </TooltipTrigger>
+                    {!collapsed && (
+                      <TooltipContent side="right" className="text-xs font-semibold">
+                        Administração
+                      </TooltipContent>
+                    )}
+                  </Tooltip>
+                )}
+
+                {collapsed && (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <button
+                        type="button"
+                        onClick={toggleSidebar}
+                        aria-label="Expandir painel lateral"
+                        className="flex h-9 w-9 items-center justify-center rounded-[9px] text-[var(--nav-rail-icon)] transition-colors hover:bg-[var(--nav-rail-hover-bg)] hover:text-[var(--nav-rail-hover-icon)]"
                       >
-                        <LayoutDashboard className="h-4 w-4" />
-                        <span>Quadro Kanban</span>
-                      </Button>
-                    </Link>
+                        <PanelLeftOpen className="h-[15px] w-[15px]" />
+                      </button>
+                    </TooltipTrigger>
+                    <TooltipContent side="right" className="text-xs font-semibold">
+                      Expandir painel (Ctrl+B)
+                    </TooltipContent>
+                  </Tooltip>
+                )}
+              </div>
+
+              {/* UNIFIED FOOTER LEFT HALF — THE SINGLE USER AVATAR */}
+              <div
+                onMouseEnter={() => setFooterHovered(true)}
+                onMouseLeave={() => setFooterHovered(false)}
+                className={cn(
+                  "flex h-[54px] w-full shrink-0 items-center justify-center border-t border-[var(--nav-rail-border)] transition-colors",
+                  footerHovered && "bg-[var(--nav-rail-hover-bg)]",
+                )}
+              >
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      data-testid="sidebar-user-avatar"
+                      onClick={() => setIsProfileOpen(true)}
+                      aria-label={`Abrir perfil de ${sidebarName}`}
+                      className="relative flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-[#d3123f] to-[#f43f5e] text-[11px] font-bold text-white shadow-xs transition-transform hover:scale-105"
+                    >
+                      {sidebarInitials || <UserCircle className="h-4 w-4" />}
+                      {orionList.length > 0 ? (
+                        <span className="absolute -bottom-0.5 -right-0.5 flex">
+                          <SystemColorDot system={orionList[0]} className="h-2.5 w-2.5" />
+                        </span>
+                      ) : (
+                        <span
+                          aria-hidden="true"
+                          className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-[var(--nav-rail-bg)] bg-emerald-500"
+                        />
+                      )}
+                    </button>
+                  </TooltipTrigger>
+                  {collapsed && (
+                    <TooltipContent side="right" className="text-xs font-semibold">
+                      {sidebarName} — {primaryRoleLabel}
+                    </TooltipContent>
                   )}
-                  {canViewPosPanorama && (
-                    <Link to="/dashboard/pos-implantacao">
-                      <Button
-                        variant={isActive("/dashboard/pos-implantacao") ? "secondary" : "ghost"}
-                        size="sm"
-                        className="w-full justify-start gap-3 h-9"
-                      >
-                        <Headset className="h-4 w-4" />
-                        <span>Panorama Pós</span>
-                      </Button>
-                    </Link>
-                  )}
-                  {canViewPosPanoramaGeral && (
-                    <Link to="/dashboard/pos-panorama-geral">
-                      <Button
-                        variant={isActive("/dashboard/pos-panorama-geral") ? "secondary" : "ghost"}
-                        size="sm"
-                        className="w-full justify-start gap-3 h-9"
-                      >
-                        <History className="h-4 w-4" />
-                        <span>Panorama Geral</span>
-                      </Button>
-                    </Link>
-                  )}
-                  {can("chamados_query") && (
-                    <Link to="/deployments/tickets">
-                      <Button
-                        variant={isActive("/deployments/tickets") ? "secondary" : "ghost"}
-                        size="sm"
-                        className="w-full justify-start gap-3 h-9"
-                      >
-                        <ClipboardList className="h-4 w-4" />
-                        <span>Consultar Chamados</span>
-                      </Button>
-                    </Link>
-                  )}
-                  {can("chamados_legacy_query") && (
-                    <Link to="/deployments/tickets-legacy">
-                      <Button
-                        variant={isActive("/deployments/tickets-legacy") ? "secondary" : "ghost"}
-                        size="sm"
-                        className="w-full justify-start gap-3 h-9"
-                      >
-                        <ClipboardList className="h-4 w-4" />
-                        <span>Chamados (Legado)</span>
-                      </Button>
-                    </Link>
-                  )}
+                </Tooltip>
+              </div>
+            </nav>
+
+            {/* SECONDARY CONTEXTUAL PANEL (220px, collapses cleanly to 0) */}
+            {!collapsed && (
+              <section
+                aria-label={`Menus de ${activeDomain.title}`}
+                style={domainAccentVars}
+                className="flex h-full w-[220px] min-w-0 flex-col overflow-hidden bg-[var(--nav-panel-bg)]"
+              >
+                {/* Brand Header */}
+                <div className="flex h-[52px] shrink-0 items-center justify-between gap-1.5 border-b border-[var(--nav-panel-border)] pl-3 pr-2.5">
+                  <SidebarWordmark isDark={isDark} />
+                  <button
+                    type="button"
+                    onClick={toggleSidebar}
+                    title="Recolher painel (Ctrl+B)"
+                    aria-label="Recolher painel lateral"
+                    className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[var(--nav-cat-text)] transition-colors hover:bg-[var(--nav-panel-hover)] hover:text-[var(--nav-menu-text)]"
+                  >
+                    <PanelLeftClose className="h-[15px] w-[15px]" />
+                  </button>
                 </div>
-              </CollapsibleContent>
-            </Collapsible>
-          ) : (
-            <Link to="/dashboard">
-              <Button
-                variant={
-                  location.pathname.startsWith("/dashboard") ||
-                    isActive("/deployments/tickets") ||
-                    isActive("/deployments/tickets-legacy")
-                    ? "secondary"
-                    : "ghost"
-                }
-                className="w-full justify-center px-0"
-                title="Dashboard"
-              >
-                <LayoutGrid className="h-5 w-5" />
-              </Button>
-            </Link>
-          )}
-        </div>
-        )}
 
-        {/* Implantação Group */}
-        {mostrarImplantacao && (
-        <div className="px-2">
-          {!collapsed ? (
-            <Collapsible
-              open={isImplantacaoOpen}
-              onOpenChange={setIsImplantacaoOpen}
-              className="space-y-1"
-            >
-              <CollapsibleTrigger asChild>
-                <Button
-                  variant="ghost"
-                  className="w-full justify-between hover:bg-muted/50"
-                >
-                  <div className="flex items-center gap-3">
-                    <Layers className="h-5 w-5" />
-                    <span>Implantação</span>
+                {/* Tier 1: Domain Banner */}
+                <div className="flex shrink-0 items-center justify-between gap-1.5 pb-1.5 pl-3 pr-2.5 pt-2.5">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px] bg-[var(--dom-tint)] text-[var(--dom-accent)]">
+                      <DomainHeaderIcon className="h-[13px] w-[13px]" />
+                    </span>
+                    <span className="truncate text-[13.5px] font-extrabold tracking-tight text-[var(--nav-menu-text)]">
+                      {activeDomain.title}
+                    </span>
                   </div>
-                  <ChevronDown
-                    className={cn(
-                      "h-4 w-4 transition-transform",
-                      isImplantacaoOpen ? "transform rotate-180" : "",
-                    )}
-                  />
-                </Button>
-              </CollapsibleTrigger>
-              <CollapsibleContent className="space-y-1 pl-4 animate-in slide-in-from-top-2">
-                <div className="pt-1 pb-2">
-                  <Link to="/implantacao">
-                    <Button
-                      variant={isActive("/implantacao") ? "secondary" : "ghost"}
-                      size="sm"
-                      className="w-full justify-start gap-3 h-9"
-                    >
-                      <LayoutDashboard className="h-4 w-4" />
-                      <span>Visão Geral</span>
-                    </Button>
-                  </Link>
-                  <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider pl-4 mb-2 block">
-                    Projetos
+                  <span className="shrink-0 rounded-full bg-[var(--dom-tint)] px-1.5 py-[1px] text-[10px] font-bold text-[var(--dom-accent)]">
+                    {countDomainItems(activeDomain)}
                   </span>
-                  {can("projects") && (
-                  <Link to="/projects">
-                    <Button
-                      variant={isActive("/projects") ? "secondary" : "ghost"}
-                      size="sm"
-                      className="w-full justify-start gap-3 h-9"
-                    >
-                      <FolderKanban className="h-4 w-4" />
-                      <span>Gerenciar Projetos</span>
-                    </Button>
-                  </Link>
-                  )}
-                  {can("calendar_projects") && (
-                  <Link to="/calendar">
-                    <Button
-                      variant={isActive("/calendar") ? "secondary" : "ghost"}
-                      size="sm"
-                      className="w-full justify-start gap-3 h-9"
-                    >
-                      <CalendarIcon className="h-4 w-4" />
-                      <span>Calendário de Projetos</span>
-                    </Button>
-                  </Link>
-                  )}
-                  {can("secondary_products") && (
-                  <Link to="/deployments/secondary-products">
-                    <Button
-                      variant={isActive("/deployments/secondary-products") ? "secondary" : "ghost"}
-                      size="sm"
-                      className="w-full justify-start gap-3 h-9"
-                    >
-                      <PackageCheck className="h-4 w-4" />
-                      <span>Produtos Secundários</span>
-                    </Button>
-                  </Link>
-                  )}
-                  {can("environment_config") && (
-                  <Link to="/deployments/environment-config">
-                    <Button
-                      variant={isActive("/deployments/environment-config") ? "secondary" : "ghost"}
-                      size="sm"
-                      className="w-full justify-start gap-3 h-9"
-                    >
-                      <ServerCog className="h-4 w-4" />
-                      <span>Config. Ambiente</span>
-                    </Button>
-                  </Link>
-                  )}
-                  {can("reports") && (
-                  <Link to="/reports">
-                    <Button
-                      variant={isActive("/reports") ? "secondary" : "ghost"}
-                      size="sm"
-                      className="w-full justify-start gap-3 h-9"
-                    >
-                      <BarChart3 className="h-4 w-4" />
-                      <span>Relatórios</span>
-                    </Button>
-                  </Link>
-                  )}
-                  {can("deployments_next") && (
-                  <Link to="/deployments">
-                    <Button
-                      variant={isActive("/deployments") ? "secondary" : "ghost"}
-                      size="sm"
-                      className="w-full justify-start gap-3 h-9"
-                    >
-                      <Rocket className="h-4 w-4" />
-                      <span>Próx. Implantações</span>
-                    </Button>
-                  </Link>
-                  )}
-                  {can("deployments_latest") && (
-                  <Link to="/deployments/latest">
-                    <Button
-                      variant={isActive("/deployments/latest") ? "secondary" : "ghost"}
-                      size="sm"
-                      className="w-full justify-start gap-3 h-9"
-                    >
-                      <History className="h-4 w-4" />
-                      <span>Últimas Implantações</span>
-                    </Button>
-                  </Link>
-                  )}
                 </div>
-              </CollapsibleContent>
-            </Collapsible>
-          ) : (
-              <Link to="/implantacao">
-                <Button
-                  variant={
-                    isActive("/implantacao") ||
-                      isActive("/projects") ||
-                      isActive("/calendar") ||
-                      isActive("/reports") ||
-                      isActive("/deployments") ||
-                      isActive("/deployments/secondary-products") ||
-                      isActive("/deployments/latest")
-                      ? "secondary"
-                      : "ghost"
-                  }
-                  className="w-full justify-center px-0"
-                  title="Implantação (Gerenciar Projetos)"
-                  onClick={() => setIsImplantacaoOpen(true)}
+
+                {/* Compact Search Trigger */}
+                <button
+                  type="button"
+                  onClick={() => setCmdOpen(true)}
+                  aria-label="Buscar tela ou comando"
+                  className="mx-2.5 mb-2 mt-0.5 flex h-[31px] shrink-0 items-center justify-between gap-1.5 rounded-lg border border-[var(--nav-panel-border)] bg-background/65 px-2 text-[11.5px] text-[var(--nav-cat-text)] transition-colors hover:border-primary/45 hover:text-[var(--nav-menu-text)]"
                 >
-                  <Layers className="h-5 w-5" />
-                </Button>
-              </Link>
-          )}
-        </div>
-        )}
+                  <span className="inline-flex items-center gap-1.5">
+                    <Search className="h-3 w-3" />
+                    <span>Buscar tela...</span>
+                  </span>
+                  <kbd className="rounded border border-border bg-muted px-1 py-[1px] font-mono text-[9.5px] font-semibold text-[var(--nav-cat-text)]">
+                    Ctrl+K
+                  </kbd>
+                </button>
 
-        
-
-        {/* Commercial Group */}
-        {mostrarComercial && (
-        <div className="px-2">
-          {!collapsed ? (
-            <Collapsible className="space-y-1">
-              <CollapsibleTrigger asChild>
-                <Button
-                  variant="ghost"
-                  className="w-full justify-between hover:bg-muted/50"
-                  title="Comercial"
+                {/* Scrollable 4-Tier Nav Tree */}
+                <div
+                  key={activeDomain.id}
+                  className="nav-panel-enter flex-1 overflow-y-auto overflow-x-hidden px-2 pb-3 pt-0.5"
                 >
-                  <div className="flex items-center gap-3">
-                    <Briefcase className="h-5 w-5" />
-                    <span>Comercial</span>
-                  </div>
-                  <ChevronDown className="h-4 w-4 transition-transform" />
-                </Button>
-              </CollapsibleTrigger>
-              <CollapsibleContent className="space-y-1 pl-4 animate-in slide-in-from-top-2">
-                <div className="pt-1 pb-2">
-                  <Link to="/commercial">
-                    <Button
-                      variant={isActive("/commercial") ? "secondary" : "ghost"}
-                      size="sm"
-                      className="w-full justify-start gap-3 h-9"
-                    >
-                      <LayoutDashboard className="h-4 w-4" />
-                      <span>Visão Geral</span>
-                    </Button>
-                  </Link>
-                  {can("commercial_customers") && (
-                  <Link to="/commercial/customers">
-                    <Button
-                      variant={
-                        isActive("/commercial/customers")
-                          ? "secondary"
-                          : "ghost"
-                      }
-                      size="sm"
-                      className="w-full justify-start gap-3 h-9"
-                    >
-                      <Users className="h-4 w-4" />
-                      <span>Painel de Clientes</span>
-                    </Button>
-                  </Link>
-                  )}
-                  {can("commercial_blockers") && (
-                  <Link to="/commercial/blockers">
-                    <Button
-                      variant={
-                        isActive("/commercial/blockers") ? "secondary" : "ghost"
-                      }
-                      size="sm"
-                      className="w-full justify-start gap-3 h-9"
-                    >
-                      <AlertCircle className="h-4 w-4" />
-                      <span>Bloqueios</span>
-                    </Button>
-                  </Link>
-                  )}
-                  {can("commercial_contacts") && (
-                  <Link to="/commercial/contacts">
-                    <Button
-                      variant={
-                        isActive("/commercial/contacts") ? "secondary" : "ghost"
-                      }
-                      size="sm"
-                      className="w-full justify-start gap-3 h-9"
-                    >
-                      <Contact className="h-4 w-4" />
-                      <span>Contatos</span>
-                    </Button>
-                  </Link>
-                  )}
-
-                  {can("commercial_checklists") && (
-                  <Link to="/commercial/checklists">
-                    <Button
-                      variant={
-                        isActive("/commercial/checklists") ? "secondary" : "ghost"
-                      }
-                      size="sm"
-                      className="w-full justify-start gap-3 h-9"
-                    >
-                      <ClipboardList className="h-4 w-4" />
-                      <span>Checklist do Cliente</span>
-                    </Button>
-                  </Link>
-                  )}
+                  <SidebarNavList
+                    domain={activeDomain}
+                    pathname={location.pathname}
+                    closedGroups={closedGroups}
+                    onToggleGroup={toggleGroup}
+                    pinnedItems={pinnedItems}
+                    pinnedPaths={pinnedSet}
+                    onTogglePin={togglePin}
+                  />
                 </div>
-              </CollapsibleContent>
-            </Collapsible>
-          ) : (
-              <Link to="/commercial">
-                <Button
-                  variant={
-                    isActive("/commercial") ||
-                      isActive("/commercial/customers") ||
-                      isActive("/commercial/blockers") ||
-                      isActive("/commercial/contacts") ||
-                      isActive("/commercial/checklists")
-                      ? "secondary"
-                      : "ghost"
-                  }
-                  className="w-full justify-center px-0"
-                  title="Comercial (Painel de Clientes)"
-                >
-                  <Briefcase className="h-5 w-5" />
-                </Button>
-              </Link>
-          )}
-        </div>
-        )}
 
-        {/* Conversão Group */}
-        {mostrarConversao && (
-        <div className="px-2">
-          {!collapsed ? (
-            <Collapsible className="space-y-1">
-              <CollapsibleTrigger asChild>
-                <Button
-                  variant={
-                    location.pathname.startsWith("/conversion")
-                      ? "secondary"
-                      : "ghost"
-                  }
-                  className="w-full justify-between hover:bg-muted/50"
-                  title="Conversão"
+                {/* UNIFIED FOOTER RIGHT HALF — NO DUPLICATE AVATAR */}
+                <div
+                  onMouseEnter={() => setFooterHovered(true)}
+                  onMouseLeave={() => setFooterHovered(false)}
+                  className={cn(
+                    "flex h-[54px] shrink-0 items-center justify-between gap-1.5 border-t border-[var(--nav-panel-border)] pl-2.5 pr-2 transition-colors",
+                    footerHovered && "bg-[var(--nav-panel-hover)]",
+                  )}
                 >
-                  <div className="flex items-center gap-3">
-                    <Database className="h-5 w-5" />
-                    <span>Conversão</span>
-                  </div>
-                  <ChevronDown className="h-4 w-4 transition-transform" />
-                </Button>
-              </CollapsibleTrigger>
-              <CollapsibleContent className="space-y-1 pl-4 animate-in slide-in-from-top-2">
-                <div className="pt-1 pb-2">
-                  <Link to="/conversion">
-                    <Button
-                      variant={isActive("/conversion") ? "secondary" : "ghost"}
-                      size="sm"
-                      className="w-full justify-start gap-3 h-9"
-                    >
-                      <LayoutDashboard className="h-4 w-4" />
-                      <span>Visão Geral</span>
-                    </Button>
-                  </Link>
-                  {can("conversion_home") && (
-                  <Link to="/conversion/atividades">
-                    <Button
-                      variant={isActive("/conversion/atividades") ? "secondary" : "ghost"}
-                      size="sm"
-                      className="w-full justify-start gap-3 h-9"
-                    >
-                      <Home className="h-4 w-4" />
-                      <span>Gestão de Atividades</span>
-                    </Button>
-                  </Link>
-                  )}
-                  {can("conversion_engines") && (
-                  <Link to="/conversion/engines">
-                    <Button
-                      variant={
-                        isActive("/conversion/engines") ? "secondary" : "ghost"
-                      }
-                      size="sm"
-                      className="w-full justify-start gap-3 h-9"
-                    >
-                      <Cog className="h-4 w-4" />
-                      <span>Motores</span>
-                    </Button>
-                  </Link>
-                  )}
-                </div>
-              </CollapsibleContent>
-            </Collapsible>
-          ) : (
-            <Link to="/conversion">
-              <Button
-                variant={
-                  location.pathname.startsWith("/conversion")
-                    ? "secondary"
-                    : "ghost"
-                }
-                className="w-full justify-center px-0"
-                title="Conversão"
-              >
-                <Database className="h-5 w-5" />
-              </Button>
-            </Link>
-          )}
-        </div>
-        )}
-
-        {/* SD Group */}
-        {mostrarSd && (
-          <div className="px-2">
-            {!collapsed ? (
-              <Collapsible
-                open={isSdOpen}
-                onOpenChange={setIsSdOpen}
-                className="space-y-1"
-              >
-                <CollapsibleTrigger asChild>
-                  <Button
-                    variant={
-                      location.pathname.startsWith("/sd")
-                        ? "secondary"
-                        : "ghost"
-                    }
-                    className="w-full justify-between hover:bg-muted/50"
-                    title="SD"
+                  <button
+                    type="button"
+                    onClick={() => setIsProfileOpen(true)}
+                    title="Abrir meu perfil, papéis e sistemas"
+                    className="flex h-10 min-w-0 flex-1 flex-col justify-center px-0.5 text-left"
                   >
-                    <div className="flex items-center gap-3">
-                      <LifeBuoy className="h-5 w-5" />
-                      <span>SD</span>
-                    </div>
-                    <ChevronDown
-                      className={cn(
-                        "h-4 w-4 transition-transform",
-                        isSdOpen ? "rotate-180" : "",
-                      )}
-                    />
-                  </Button>
-                </CollapsibleTrigger>
-                <CollapsibleContent className="space-y-1 pl-4 animate-in slide-in-from-top-2">
-                  <div className="pb-2 pt-1">
-                    <Link to="/sd">
-                      <Button
-                        variant={isActive("/sd") ? "secondary" : "ghost"}
-                        size="sm"
-                        className="h-9 w-full justify-start gap-3"
-                      >
-                        <LayoutGrid className="h-4 w-4" />
-                        <span>Visão Geral</span>
-                      </Button>
-                    </Link>
-                    {can("sd_solutions") && (
-                      <Link to="/sd/solucoes">
-                        <Button
-                          variant={isActive("/sd/solucoes") ? "secondary" : "ghost"}
-                          size="sm"
-                          className="h-9 w-full justify-start gap-3"
-                        >
-                          <BookOpen className="h-4 w-4" />
-                          <span>Soluções</span>
-                        </Button>
-                      </Link>
-                    )}
-                    {can("sd_time_entries") && (
-                      <Link to="/sd/horas">
-                        <Button
-                          variant={isActive("/sd/horas") ? "secondary" : "ghost"}
-                          size="sm"
-                          className="h-9 w-full justify-start gap-3"
-                        >
-                          <Clock3 className="h-4 w-4" />
-                          <span>Gerenciamento de horas</span>
-                        </Button>
-                      </Link>
-                    )}
-                    {can("sd_time_management") && (
-                      <Link to="/sd/consulta-horas">
-                        <Button
-                          variant={isActive("/sd/consulta-horas") ? "secondary" : "ghost"}
-                          size="sm"
-                          className="h-9 w-full justify-start gap-3"
-                        >
-                          <BarChart3 className="h-4 w-4" />
-                          <span>Consulta de horas</span>
-                        </Button>
-                      </Link>
-                    )}
-                    {can("sd_attendance_bi") && (
-                      <Link to="/sd/bi-atendimento">
-                        <Button
-                          variant={isActive("/sd/bi-atendimento") ? "secondary" : "ghost"}
-                          size="sm"
-                          className="h-9 w-full justify-start gap-3"
-                        >
-                          <BarChart3 className="h-4 w-4" />
-                          <span>BI de Atendimento</span>
-                        </Button>
-                      </Link>
-                    )}
-                    {can("sd_closures") && (
-                      <Link to="/sd/encerramentos">
-                        <Button
-                          variant={isActive("/sd/encerramentos") ? "secondary" : "ghost"}
-                          size="sm"
-                          className="h-9 w-full justify-start gap-3"
-                        >
-                          <FileCheck className="h-4 w-4" />
-                          <span>Encerramentos</span>
-                        </Button>
-                      </Link>
-                    )}
-                  </div>
-                </CollapsibleContent>
-              </Collapsible>
-            ) : (
-              <Link to="/sd">
-                <Button
-                  variant={location.pathname.startsWith("/sd") ? "secondary" : "ghost"}
-                  className="w-full justify-center px-0"
-                  title="SD"
-                >
-                  <LifeBuoy className="h-5 w-5" />
-                </Button>
-              </Link>
-            )}
-          </div>
-        )}
-
-        {/* OrionTN Models */}
-        {mostrarOrion && (
-        <div className="px-2">
-          {!collapsed ? (
-            <Collapsible
-              open={isOrionTNModelsOpen}
-              onOpenChange={setIsOrionTNModelsOpen}
-              className="space-y-1"
-            >
-              <CollapsibleTrigger asChild>
-                <Button
-                  variant={
-                    location.pathname.startsWith("/orion-tn-models")
-                      ? "secondary"
-                      : "ghost"
-                  }
-                  className="w-full justify-between hover:bg-muted/50"
-                  title="Modelos Editor OrionTN"
-                >
-                  <div className="flex items-center gap-3">
-                    <FileText className="h-5 w-5" />
-                    <span>Modelos Editor OrionTN</span>
-                  </div>
-                  <ChevronDown
-                    className={cn(
-                      "h-4 w-4 transition-transform",
-                      isOrionTNModelsOpen ? "transform rotate-180" : "",
-                    )}
-                  />
-                </Button>
-              </CollapsibleTrigger>
-              <CollapsibleContent className="space-y-1 pl-4 animate-in slide-in-from-top-2">
-                <div className="pt-1 pb-1">
-                  <div className="px-4 pt-2">
-                    <Link to="/orion-tn-models">
-                      <Button
-                        variant={isActive("/orion-tn-models") ? "secondary" : "ghost"}
-                        size="sm"
-                        className="w-full justify-start gap-3 h-9"
-                      >
-                        <LayoutDashboard className="h-4 w-4" />
-                        <span className="text-xs font-medium">Visão Geral</span>
-                      </Button>
-                    </Link>
-                  </div>
-                  <div className="px-4 py-2">
-                    <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider block mb-2">
-                      Gestão
+                    <span className="truncate text-xs font-bold leading-tight text-[var(--nav-menu-text)]">
+                      {sidebarName}
                     </span>
-                    {can("orion_dashboard") && (
-                    <Link to="/orion-tn-models/dashboard">
-                      <Button
-                        variant={isActive("/orion-tn-models/dashboard") ? "secondary" : "ghost"}
-                        size="sm"
-                        className="w-full justify-start gap-3 h-9"
-                      >
-                        <LayoutDashboard className="h-4 w-4" />
-                        <span className="text-xs font-medium">Dashboard</span>
-                      </Button>
-                    </Link>
-                    )}
-                    {can("orion_projects") && (
-                    <Link to="/orion-tn-models/projects">
-                      <Button
-                        variant={isActive("/orion-tn-models/projects") ? "secondary" : "ghost"}
-                        size="sm"
-                        className="w-full justify-start gap-3 h-9"
-                      >
-                        <FolderClosed className="h-4 w-4" />
-                        <span className="text-xs font-medium">Gerenciar Projetos</span>
-                      </Button>
-                    </Link>
-                    )}
-                    {can("orion_editor") && (
-                    <Link to="/orion-tn-models/editor">
-                      <Button
-                        variant={
-                          location.pathname.startsWith("/orion-tn-models/editor") ||
-                          (location.pathname.startsWith("/orion-tn-models/") &&
-                            location.pathname !== "/orion-tn-models/dashboard" &&
-                            location.pathname !== "/orion-tn-models/projects")
-                            ? "secondary"
-                            : "ghost"
-                        }
-                        size="sm"
-                        className="w-full justify-start gap-3 h-9"
-                      >
-                        <FileText className="h-4 w-4" />
-                        <span className="text-xs font-medium">Editor de Modelos</span>
-                      </Button>
-                    </Link>
-                    )}
-                  </div>
-                </div>
-              </CollapsibleContent>
-            </Collapsible>
-          ) : (
-            <Link to="/orion-tn-models">
-              <Button
-                variant={
-                  location.pathname.startsWith("/orion-tn-models")
-                    ? "secondary"
-                    : "ghost"
-                }
-                className="w-full justify-center px-0"
-                title="Modelos Editor OrionTN"
-              >
-                <FileText className="h-5 w-5" />
-              </Button>
-            </Link>
-          )}
-        </div>
-        )}
-
-        {/* Implantadores Group */}
-        {mostrarImplantadores && (
-        <div className="px-2">
-          {!collapsed ? (
-            <Collapsible
-              open={isImplantadoresOpen}
-              onOpenChange={setIsImplantadoresOpen}
-              className="space-y-1"
-            >
-              <CollapsibleTrigger asChild>
-                <Button
-                  variant={
-                    location.pathname.startsWith("/implantadores")
-                      ? "secondary"
-                      : "ghost"
-                  }
-                  className="w-full justify-between hover:bg-muted/50"
-                  title="Implantadores"
-                >
-                  <div className="flex items-center gap-3">
-                    <Users className="h-5 w-5" />
-                    <span>Implantadores</span>
-                  </div>
-                  <ChevronDown
-                    className={cn(
-                      "h-4 w-4 transition-transform",
-                      isImplantadoresOpen ? "transform rotate-180" : "",
-                    )}
-                  />
-                </Button>
-              </CollapsibleTrigger>
-              <CollapsibleContent className="space-y-1 pl-4 animate-in slide-in-from-top-2">
-                <div className="pt-1 pb-1">
-                  <div className="px-4 py-2">
-                    <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider block mb-2">
-                      Operacional
-                    </span>
-                    <Link to="/implantadores">
-                      <Button
-                        variant={isActive("/implantadores") ? "secondary" : "ghost"}
-                        size="sm"
-                        className="w-full justify-start gap-3 h-9"
-                      >
-                        <LayoutDashboard className="h-4 w-4" />
-                        <span className="text-xs font-medium">Visão Geral</span>
-                      </Button>
-                    </Link>
-                    {can("implantadores_aderencia") && (
-                    <Link to="/implantadores/aderencia">
-                      <Button
-                        variant={isActive("/implantadores/aderencia") ? "secondary" : "ghost"}
-                        size="sm"
-                        className="w-full justify-start gap-3 h-9"
-                      >
-                        <FileEdit className="h-4 w-4" />
-                        <span className="text-xs font-medium">Editor de Aderência</span>
-                      </Button>
-                    </Link>
-                    )}
-                    {can("implantadores_aderencia_finalizadas") && (
-                    <Link to="/implantadores/aderencia/finalizadas">
-                      <Button
-                        variant={isActive("/implantadores/aderencia/finalizadas") ? "secondary" : "ghost"}
-                        size="sm"
-                        className="w-full justify-start gap-3 h-9"
-                      >
-                        <FileCheck className="h-4 w-4" />
-                        <span className="text-xs font-medium">Aderências Finalizadas</span>
-                      </Button>
-                    </Link>
-                    )}
-                    {can("conversion_homologation") && (
-                    <Link to="/implantadores/homologation">
-                      <Button
-                        variant={isActive("/implantadores/homologation") ? "secondary" : "ghost"}
-                        size="sm"
-                        className="w-full justify-start gap-3 h-9"
-                      >
-                        <ClipboardList className="h-4 w-4" />
-                        <span className="text-xs font-medium">Homologação de Conversões</span>
-                      </Button>
-                    </Link>
-                    )}
-                    {can("implantadores_treinamento") && (
-                    <Link to="/implantadores/treinamento">
-                      <Button
-                        variant={isActive("/implantadores/treinamento") ? "secondary" : "ghost"}
-                        size="sm"
-                        className="w-full justify-start gap-3 h-9"
-                      >
-                        <BookOpen className="h-4 w-4" />
-                        <span className="text-xs font-medium">Roteiro de Treinamento</span>
-                      </Button>
-                    </Link>
-                    )}
-                    {can("implantadores_transicao") && (
-                    <Link to="/implantadores/transicao">
-                      <Button
-                        variant={isActive("/implantadores/transicao") ? "secondary" : "ghost"}
-                        size="sm"
-                        className="w-full justify-start gap-3 h-9"
-                      >
-                        <FileText className="h-4 w-4" />
-                        <span className="text-xs font-medium">Documento de Transição</span>
-                      </Button>
-                    </Link>
-                    )}
-                  </div>
-                </div>
-              </CollapsibleContent>
-            </Collapsible>
-          ) : (
-            <Link to="/implantadores">
-              <Button
-                variant={
-                  location.pathname.startsWith("/implantadores")
-                    ? "secondary"
-                    : "ghost"
-                }
-                className="w-full justify-center px-0"
-                title="Implantadores"
-              >
-                <Users className="h-5 w-5" />
-              </Button>
-            </Link>
-          )}
-        </div>
-        )}
-
-        {/* CS/CX Group */}
-        {mostrarCsCx && (
-        <div className="px-2">
-          {!collapsed ? (
-            <Collapsible
-              open={isCsCxOpen}
-              onOpenChange={setIsCsCxOpen}
-              className="space-y-1"
-            >
-              <CollapsibleTrigger asChild>
-                <Button
-                  variant={
-                    location.pathname.startsWith("/cs-cx")
-                      ? "secondary"
-                      : "ghost"
-                  }
-                  className="w-full justify-between hover:bg-muted/50"
-                  title="CS/CX"
-                >
-                  <div className="flex items-center gap-3">
-                    <Headset className="h-5 w-5" />
-                    <span>CS/CX</span>
-                  </div>
-                  <ChevronDown
-                    className={cn(
-                      "h-4 w-4 transition-transform",
-                      isCsCxOpen ? "transform rotate-180" : "",
-                    )}
-                  />
-                </Button>
-              </CollapsibleTrigger>
-              <CollapsibleContent className="space-y-1 pl-4 animate-in slide-in-from-top-2">
-                <div className="pt-1 pb-1">
-                  <div className="px-4 py-2">
-                    <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider block mb-2">
-                      Operacional
-                    </span>
-                    {can("cs_cx_home") && (
-                    <Link to="/cs-cx">
-                      <Button variant={isActive("/cs-cx") ? "secondary" : "ghost"} size="sm" className="w-full justify-start gap-3 h-9">
-                        <LayoutDashboard className="h-4 w-4" />
-                        <span className="text-xs font-medium">Visão Geral</span>
-                      </Button>
-                    </Link>
-                    )}
-                    {can("cs_cx_registros") && (
-                    <Link to="/cs-cx/registros">
-                      <Button variant={isActive("/cs-cx/registros") ? "secondary" : "ghost"} size="sm" className="w-full justify-start gap-3 h-9">
-                        <ClipboardList className="h-4 w-4" />
-                        <span className="text-xs font-medium">Solicitações</span>
-                      </Button>
-                    </Link>
-                    )}
-                    {can("cs_cx_cartorios") && (
-                    <Link to="/cs-cx/cartorios">
-                      <Button variant={isActive("/cs-cx/cartorios") ? "secondary" : "ghost"} size="sm" className="w-full justify-start gap-3 h-9">
-                        <Building2 className="h-4 w-4" />
-                        <span className="text-xs font-medium">Cartórios</span>
-                      </Button>
-                    </Link>
-                    )}
-                    {can("cs_cx_contatos") && (
-                    <Link to="/cs-cx/contatos">
-                      <Button variant={isActive("/cs-cx/contatos") ? "secondary" : "ghost"} size="sm" className="w-full justify-start gap-3 h-9">
-                        <Contact className="h-4 w-4" />
-                        <span className="text-xs font-medium">Contatos</span>
-                      </Button>
-                    </Link>
-                    )}
-                    {can("cs_cx_agendamentos") && (
-                    <Link to="/cs-cx/agendamentos">
-                      <Button variant={isActive("/cs-cx/agendamentos") ? "secondary" : "ghost"} size="sm" className="w-full justify-start gap-3 h-9">
-                        <CalendarIcon className="h-4 w-4" />
-                        <span className="text-xs font-medium">Agendamentos</span>
-                      </Button>
-                    </Link>
-                    )}
-                  </div>
-
-                  <div className="px-4 py-2 border-t border-border/40">
-                    <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider block mb-2">
-                      Acompanhamento
-                    </span>
-                    {can("cs_cx_rotinas") && (
-                    <Link to="/cs-cx/rotinas">
-                      <Button variant={isActive("/cs-cx/rotinas") ? "secondary" : "ghost"} size="sm" className="w-full justify-start gap-3 h-9">
-                        <ListChecks className="h-4 w-4" />
-                        <span className="text-xs font-medium">Rotinas</span>
-                      </Button>
-                    </Link>
-                    )}
-                    {can("cs_cx_visitas") && (
-                    <Link to="/cs-cx/visitas">
-                      <Button variant={isActive("/cs-cx/visitas") ? "secondary" : "ghost"} size="sm" className="w-full justify-start gap-3 h-9">
-                        <MapPin className="h-4 w-4" />
-                        <span className="text-xs font-medium">Visitas</span>
-                      </Button>
-                    </Link>
-                    )}
-                    {can("cs_cx_nps") && (
-                    <Link to="/cs-cx/nps">
-                      <Button variant={isActive("/cs-cx/nps") ? "secondary" : "ghost"} size="sm" className="w-full justify-start gap-3 h-9">
-                        <Star className="h-4 w-4" />
-                        <span className="text-xs font-medium">NPS</span>
-                      </Button>
-                    </Link>
-                    )}
-                  </div>
-
-                  <div className="px-4 py-2 border-t border-border/40">
-                    <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider block mb-2">
-                      Gestão
-                    </span>
-                    {can("cs_cx_reports") && (
-                    <Link to="/cs-cx/relatorios">
-                      <Button variant={isActive("/cs-cx/relatorios") ? "secondary" : "ghost"} size="sm" className="w-full justify-start gap-3 h-9">
-                        <BarChart3 className="h-4 w-4" />
-                        <span className="text-xs font-medium">Relatórios</span>
-                      </Button>
-                    </Link>
-                    )}
-                    {can("cs_cx_admin") && (
-                    <Link to="/cs-cx/admin">
-                      <Button variant={isActive("/cs-cx/admin") ? "secondary" : "ghost"} size="sm" className="w-full justify-start gap-3 h-9">
-                        <Settings2 className="h-4 w-4" />
-                        <span className="text-xs font-medium">Administração</span>
-                      </Button>
-                    </Link>
-                    )}
-                  </div>
-                </div>
-              </CollapsibleContent>
-            </Collapsible>
-          ) : (
-            <Link to={rotaCsCx!}>
-              <Button
-                variant={location.pathname.startsWith("/cs-cx") ? "secondary" : "ghost"}
-                className="w-full justify-center px-0"
-                title="CS/CX"
-              >
-                <Headset className="h-5 w-5" />
-              </Button>
-            </Link>
-          )}
-        </div>
-        )}
-
-        {/* Atualizações Orion Group */}
-        {mostrarAtualizacoes && (
-          <div className="px-2">
-            {!collapsed ? (
-              <Collapsible
-                open={isAtualizacoesOpen}
-                onOpenChange={setIsAtualizacoesOpen}
-                className="space-y-1"
-              >
-                <CollapsibleTrigger asChild>
-                  <Button
-                    variant={
-                      location.pathname.startsWith("/atualizacoes")
-                        ? "secondary"
-                        : "ghost"
-                    }
-                    className="w-full justify-between hover:bg-muted/50"
-                    title="Orion Changelog"
-                  >
-                    <div className="flex items-center gap-3">
-                      <Newspaper className="h-5 w-5" />
-                      <span>Orion Changelog</span>
-                    </div>
-                    <ChevronDown
-                      className={cn(
-                        "h-4 w-4 transition-transform",
-                        isAtualizacoesOpen ? "transform rotate-180" : "",
-                      )}
-                    />
-                  </Button>
-                </CollapsibleTrigger>
-                <CollapsibleContent className="space-y-1 pl-4 animate-in slide-in-from-top-2">
-                  <div className="px-4 pt-2">
-                    <Link to="/atualizacoes">
-                      <Button
-                        variant={isActive("/atualizacoes") ? "secondary" : "ghost"}
-                        size="sm"
-                        className="h-9 w-full justify-start gap-3"
-                      >
-                        <LayoutDashboard className="h-4 w-4" />
-                        <span className="text-xs font-medium">Visão Geral</span>
-                      </Button>
-                    </Link>
-                  </div>
-                  {can("orion_updates") && (
-                    <div className="px-4 pt-2">
-                      <Link to="/atualizacoes/inicio">
-                        <Button
-                          variant={
-                            location.pathname.startsWith("/atualizacoes") &&
-                            location.pathname !== "/atualizacoes" &&
-                            location.pathname !== "/atualizacoes/gestao"
-                              ? "secondary"
-                              : "ghost"
-                          }
-                          size="sm"
-                          className="h-9 w-full justify-start gap-3"
-                        >
-                          <Newspaper className="h-4 w-4" />
-                          <span className="text-xs font-medium">Central de Atualizações</span>
-                        </Button>
-                      </Link>
-                    </div>
-                  )}
-                  {can("orion_updates_management") && (
-                    <div className="px-4 py-2">
-                      <Link to="/atualizacoes/gestao">
-                        <Button
-                          variant={isActive("/atualizacoes/gestao") ? "secondary" : "ghost"}
-                          size="sm"
-                          className="h-9 w-full justify-start gap-3"
-                        >
-                          <Settings2 className="h-4 w-4" />
-                          <span className="text-xs font-medium">Gestão de Publicações</span>
-                        </Button>
-                      </Link>
-                    </div>
-                  )}
-                </CollapsibleContent>
-              </Collapsible>
-            ) : (
-              <Link to={rotaAtualizacoes!}>
-                <Button
-                  variant={location.pathname.startsWith("/atualizacoes") ? "secondary" : "ghost"}
-                  className="w-full justify-center px-0"
-                  title="Orion Changelog"
-                >
-                  <Newspaper className="h-5 w-5" />
-                </Button>
-              </Link>
-            )}
-          </div>
-        )}
-
-        {/* Assistentes Group */}
-        {mostrarAssistentes && (
-        <div className="px-2">
-          {!collapsed ? (
-            <Collapsible
-              open={isAssistentesOpen}
-              onOpenChange={setIsAssistentesOpen}
-              className="space-y-1"
-            >
-              <CollapsibleTrigger asChild>
-                <Button
-                  variant={
-                    location.pathname.startsWith("/assistentes")
-                      ? "secondary"
-                      : "ghost"
-                  }
-                  className="w-full justify-between hover:bg-muted/50"
-                  title="Assistentes"
-                >
-                  <div className="flex items-center gap-3">
-                    <Bot className="h-5 w-5" />
-                    <span>Assistentes</span>
-                  </div>
-                  <ChevronDown
-                    className={cn(
-                      "h-4 w-4 transition-transform",
-                      isAssistentesOpen ? "transform rotate-180" : "",
-                    )}
-                  />
-                </Button>
-              </CollapsibleTrigger>
-              <CollapsibleContent className="space-y-1 pl-4 animate-in slide-in-from-top-2">
-                <div className="pt-1 pb-1">
-                  <div className="px-4 pt-2">
-                    <Link to="/assistentes">
-                      <Button
-                        variant={isActive("/assistentes") ? "secondary" : "ghost"}
-                        size="sm"
-                        className="w-full justify-start gap-3 h-9"
-                      >
-                        <LayoutDashboard className="h-4 w-4" />
-                        <span className="text-xs font-medium">Visão Geral</span>
-                      </Button>
-                    </Link>
-                  </div>
-                  {can("assistants_knowledge") && (
-                  <div className="px-4 py-2">
-                    <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider block mb-2">
-                      Base de Conhecimento
-                    </span>
-                    <Link to="/assistentes/conhecimento">
-                      <Button
-                        variant={
-                          location.pathname.startsWith("/assistentes/conhecimento") ||
-                          location.pathname.startsWith("/assistentes/base-conhecimento")
-                            ? "secondary"
-                            : "ghost"
-                        }
-                        size="sm"
-                        className="w-full justify-start gap-3 h-9"
-                      >
-                        <BookOpen className="h-4 w-4" />
-                        <span className="text-xs font-medium">Orion TN</span>
-                      </Button>
-                    </Link>
-                  </div>
-                  )}
-                  {can("pos_ai_logs") && (
-                    <div className="px-4 py-2">
-                      <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider block mb-2">
-                        Pós-Implantação
+                    <span className="mt-0.5 flex items-center gap-1.5">
+                      <span className="truncate text-[10.5px] text-[var(--nav-cat-text)]">
+                        {primaryRoleLabel}
                       </span>
-                      <Link to="/assistentes/logs">
-                        <Button
-                          variant={
-                            location.pathname === "/assistentes/logs"
-                              ? "secondary"
-                              : "ghost"
-                          }
-                          size="sm"
-                          className="w-full justify-start gap-3 h-9"
-                        >
-                          <BarChart3 className="h-4 w-4" />
-                          <span className="text-xs font-medium">Logs & Analytics</span>
-                        </Button>
-                      </Link>
-                      <Link to="/assistentes/links-chats">
-                        <Button
-                          variant={
-                            location.pathname === "/assistentes/links-chats"
-                              ? "secondary"
-                              : "ghost"
-                          }
-                          size="sm"
-                          className="w-full justify-start gap-3 h-9"
-                        >
-                          <Link2 className="h-4 w-4" />
-                          <span className="text-xs font-medium">Links e Chats</span>
-                        </Button>
-                      </Link>
-                    </div>
-                  )}
+                      {(orionList.length > 0 || legacyCount > 0) && (
+                        <span className="inline-flex shrink-0 items-center gap-1">
+                          {orionList.slice(0, 3).map((sys) => (
+                            <SystemColorDot
+                              key={sys.id}
+                              system={sys}
+                              className="h-2 w-2 ring-0"
+                            />
+                          ))}
+                          {legacyCount > 0 && (
+                            <span className="text-[9px] font-bold text-[var(--nav-cat-text)]">
+                              +{legacyCount}L
+                            </span>
+                          )}
+                        </span>
+                      )}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => signOut()}
+                    title="Sair"
+                    aria-label="Sair"
+                    className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-destructive transition-colors hover:bg-destructive/10"
+                  >
+                    <LogOut className="h-[15px] w-[15px]" />
+                  </button>
                 </div>
-              </CollapsibleContent>
-            </Collapsible>
-          ) : (
-            <Link to="/assistentes">
-              <Button
-                variant={
-                  location.pathname.startsWith("/assistentes")
-                    ? "secondary"
-                    : "ghost"
-                }
-                className="w-full justify-center px-0"
-                title="Assistentes"
-              >
-                <Bot className="h-5 w-5" />
-              </Button>
-            </Link>
-          )}
-        </div>
+              </section>
+            )}
+          </div>
         )}
-      </div>
+      </ShadcnSidebar>
 
-      <div className="p-2 border-t mt-auto space-y-1">
-        <div className={cn("flex gap-1", collapsed ? "flex-col" : "")}>
-          {/* Profile Button */}
-          <Button
-            variant="ghost"
-            size={collapsed ? "icon" : "default"}
-            className={cn(
-              "justify-start gap-3 text-slate-600 hover:text-primary hover:bg-primary/10",
-              collapsed ? "w-full justify-center px-0" : "flex-1",
-            )}
-            onClick={() => setIsProfileOpen(true)}
-            title="Meu Perfil"
-          >
-            <UserCircle className="h-5 w-5" />
-            {!collapsed && <span>Perfil</span>}
-          </Button>
+      {/* Collapsed Flyout Popover (Portal with vertical clamp) */}
+      {!isMobile && collapsed && flyout && (
+        <SidebarFlyout
+          domain={flyout.domain}
+          anchorRect={flyout.rect}
+          pathname={location.pathname}
+          closedGroups={closedGroups}
+          onToggleGroup={toggleGroup}
+          onMouseEnter={cancelCloseFlyout}
+          onMouseLeave={scheduleCloseFlyout}
+          onNavigate={() => setFlyout(null)}
+        />
+      )}
 
-          {/* Logout Button */}
-          <Button
-            variant="ghost"
-            size={collapsed ? "icon" : "default"}
-            className={cn(
-              "justify-start gap-3 text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/20",
-              collapsed ? "w-full justify-center px-0" : "",
-            )}
-            onClick={() => signOut()}
-            title="Sair"
-          >
-            <LogOut className="h-5 w-5" />
-            {!collapsed && <span>Sair</span>}
-          </Button>
-        </div>
-      </div>
+      {/* Command Palette (Ctrl+K) */}
+      <SidebarCommandPalette
+        open={cmdOpen}
+        onClose={() => setCmdOpen(false)}
+        items={visibleItems}
+        onSelect={(path) => navigate(path)}
+      />
 
-      {/* User Profile Drawer */}
+      {/* Existing UserProfileDrawer preserved intact */}
       <UserProfileDrawer
         isOpen={isProfileOpen}
         onClose={() => setIsProfileOpen(false)}
       />
-    </ShadcnSidebar>
+    </>
   );
 }

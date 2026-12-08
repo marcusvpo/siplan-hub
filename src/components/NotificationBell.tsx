@@ -87,7 +87,7 @@ const PRIORITY_BADGES: Record<NotificationPriority, { label: string; className: 
 };
 
 export function NotificationBell() {
-  const { user, role, team } = useAuth();
+  const { user, role, team, teams } = useAuth();
   const { 
     notifications, 
     unreadCount, 
@@ -102,6 +102,7 @@ export function NotificationBell() {
   } = useNotifications({
     userId: user?.id,
     team: team as TeamArea | undefined,
+    teams,
     limit: 50,
     showToasts: true,
   });

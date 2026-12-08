@@ -3,7 +3,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import { formatChamadosProductLabel, type ChamadosCatalog } from "@/lib/chamados-catalog";
 import { Chamado0800, useChamadoTramites } from "@/hooks/useChamados0800";
-import { Clock3, Loader2, User } from "lucide-react";
+import { Clock3, Loader2, ShieldCheck, User } from "lucide-react";
+import { useMemo } from "react";
+import { useOperationalCollaborators } from "@/hooks/useOperationalMapping";
+import { normalizeOperationalText, normalizeOrionSystemSlug } from "@/utils/operational-stage-helpers";
 import {
   Dialog,
   DialogContent,
@@ -64,6 +67,41 @@ export function Chamado0800DetailDialog({
 }: Chamado0800DetailDialogProps) {
   const { tramites, isLoading: tramitesLoading, error: tramitesError } =
     useChamadoTramites(chamado?.numeroChamado, showTramites);
+  const { data: collaborators = [] } = useOperationalCollaborators();
+
+  const mappedSpecialists = useMemo(() => {
+    if (!chamado) return [];
+    const rawProduct = formatChamadosProductLabel(chamado.software || chamado.produto, catalog);
+    const targetOrionSlug = normalizeOrionSystemSlug(rawProduct);
+    const normProduct = normalizeOperationalText(rawProduct);
+    if (!normProduct || normProduct === "—") return [];
+
+    return collaborators
+      .filter((c) => {
+        if (!c.is_active) return false;
+        const matchesSystem = c.operationalSystems.some(
+          (s) =>
+            (targetOrionSlug && s.slug === targetOrionSlug) ||
+            normalizeOperationalText(s.name) === normProduct ||
+            normProduct.includes(normalizeOperationalText(s.name))
+        );
+        if (!matchesSystem) return false;
+        return c.operationalRoles.some((r) =>
+          ["lider_tecnico", "pos_implantacao", "implantador", "analista_sd"].includes(r.slug)
+        );
+      })
+      .sort((a, b) => {
+        const rank = (c: typeof a) => {
+          const slugs = c.operationalRoles.map((r) => r.slug);
+          if (slugs.includes("lider_tecnico")) return 1;
+          if (slugs.includes("pos_implantacao")) return 2;
+          if (slugs.includes("implantador")) return 3;
+          return 4;
+        };
+        return rank(a) - rank(b) || a.full_name.localeCompare(b.full_name, "pt-BR");
+      })
+      .slice(0, 6);
+  }, [chamado, catalog, collaborators]);
 
   const descricao = (
     <div className="rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-50/50 dark:bg-neutral-950/20 p-3 text-sm whitespace-pre-wrap break-words">
@@ -154,6 +192,35 @@ export function Chamado0800DetailDialog({
                 </div>
               )}
             </div>
+
+            {mappedSpecialists.length > 0 && (
+              <div className="rounded-lg border border-border/70 bg-muted/30 p-3 space-y-2">
+                <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                  <ShieldCheck className="h-3.5 w-3.5 text-primary" />
+                  Especialistas Mapeados no HUB para este Produto
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {mappedSpecialists.map((spec) => {
+                    const topRole =
+                      spec.operationalRoles.find((r) => r.slug === "lider_tecnico")?.name ||
+                      spec.operationalRoles.find((r) => r.slug === "pos_implantacao")?.name ||
+                      spec.operationalRoles.find((r) => r.slug === "implantador")?.name ||
+                      spec.operationalRoles[0]?.name ||
+                      "SD";
+                    return (
+                      <Badge
+                        key={spec.id}
+                        variant="outline"
+                        className="gap-1 bg-background px-2 py-0.5 text-[11px] font-medium"
+                      >
+                        <span className="font-semibold text-foreground">{spec.full_name}</span>
+                        <span className="text-[10px] text-muted-foreground">· {topRole}</span>
+                      </Badge>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {showTramites ? (
               <Tabs defaultValue="descricao" className="min-w-0">

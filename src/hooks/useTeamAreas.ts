@@ -60,7 +60,9 @@ export function useTeamAreas() {
       // Fetch from PROFILES instead of team_members
       const { data, error: fetchError } = await supabase
         .from('profiles')
-        .select('id, full_name, email, role, team')
+        .select('id, full_name, email, role, team, is_active')
+        .neq('is_active', false)
+        .neq('role', 'Sem acesso')
         .order('full_name');
 
       if (fetchError) throw fetchError;

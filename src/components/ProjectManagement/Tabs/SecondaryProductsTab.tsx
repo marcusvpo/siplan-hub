@@ -969,6 +969,10 @@ function SecondaryTicketItemCard({
               value={responsibleDraft}
               onChange={handleResponsibleChange}
               disabled={!canEdit}
+              stageContext={{
+                role: ticket.hub_status === "handed_to_sd" ? "secondary_sd" : "implementation",
+                systemType: currentProject.systemType,
+              }}
               placeholder="Selecione o colaborador..."
               className="h-9 border border-input bg-background text-foreground hover:bg-neutral-50/50 dark:hover:bg-neutral-900/50 focus-visible:ring-1 focus-visible:ring-ring text-xs"
             />

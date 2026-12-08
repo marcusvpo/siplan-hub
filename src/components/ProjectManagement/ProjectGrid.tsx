@@ -24,6 +24,13 @@ import { useFilterStore } from "@/stores/filterStore";
 import { cn, normalizeText } from "@/lib/utils";
 import { matchesProjectStageFilter } from "@/lib/project-stage-filters";
 import { MAIN_SYSTEMS } from "@/utils/projectSpecialty";
+import { usePermissions } from "@/hooks/usePermissions";
+import { useCommercialBacklogByProjectMap } from "@/hooks/useCommercialBacklog";
+import {
+  compareProjectsByCommercialPriority,
+  hasCommercialAlerts,
+} from "@/utils/commercial-priority-farol";
+import type { CommercialBacklogEntryRow } from "@/integrations/supabase/types";
 
 export function ProjectGrid() {
   const {
@@ -34,10 +41,26 @@ export function ProjectGrid() {
     stageStatus,
     projectLeader,
     systemType,
+    commercialFarol,
     sortOrder,
     dateFrom,
     dateTo,
   } = useFilterStore();
+
+  const { hasPermission } = usePermissions();
+  const canViewCommercialPriority =
+    typeof hasPermission === "function"
+      ? hasPermission("commercial_prioritization", "view")
+      : false;
+
+  const { data: commercialBacklogMap } = useCommercialBacklogByProjectMap(
+    canViewCommercialPriority,
+  );
+  const emptyCommercialMap = useMemo(
+    () => new Map<string, CommercialBacklogEntryRow>(),
+    [],
+  );
+  const commercialMap = commercialBacklogMap ?? emptyCommercialMap;
 
   const {
     projects,
@@ -75,6 +98,7 @@ export function ProjectGrid() {
     stageStatus,
     projectLeader,
     systemType,
+    commercialFarol,
     sortOrder,
     dateFrom,
     dateTo,
@@ -184,6 +208,17 @@ export function ProjectGrid() {
       const matchesSystemType =
         !systemType || project.systemType === systemType;
 
+      // Commercial priority farol filter
+      let matchesCommercialFarol = true;
+      if (canViewCommercialPriority && commercialFarol !== "all") {
+        const commercialEntry = commercialMap.get(project.id) ?? null;
+        if (commercialFarol === "with_alerts") {
+          matchesCommercialFarol = hasCommercialAlerts(commercialEntry);
+        } else {
+          matchesCommercialFarol = commercialEntry?.priority_level === commercialFarol;
+        }
+      }
+
       // Date range filter
       let matchesDateRange = true;
       if (dateFrom) {
@@ -205,6 +240,7 @@ export function ProjectGrid() {
         matchesStage &&
         matchesLeader &&
         matchesSystemType &&
+        matchesCommercialFarol &&
         matchesDateRange
       );
     });
@@ -212,6 +248,14 @@ export function ProjectGrid() {
     // Sort
     result = [...result].sort((a, b) => {
       switch (sortOrder) {
+        case "commercial-priority":
+          if (canViewCommercialPriority) {
+            return compareProjectsByCommercialPriority(a, b, commercialMap);
+          }
+          return (
+            new Date(b.lastUpdatedAt).getTime() -
+            new Date(a.lastUpdatedAt).getTime()
+          );
         case "alpha-asc":
           return (a.clientName || "").localeCompare(b.clientName || "");
         case "alpha-desc":
@@ -261,6 +305,9 @@ export function ProjectGrid() {
     stageStatus,
     projectLeader,
     systemType,
+    commercialFarol,
+    canViewCommercialPriority,
+    commercialMap,
     sortOrder,
     dateFrom,
     dateTo,
@@ -309,6 +356,7 @@ export function ProjectGrid() {
         onCompare={handleCompare}
         selectedCount={selectedProjectIds.length}
         onOpenNotesSearch={() => setNotesSearchOpen(true)}
+        showCommercialPriority={canViewCommercialPriority}
       />
 
       {/* Content Area */}
@@ -352,6 +400,11 @@ export function ProjectGrid() {
                     }
                     engineStatus={
                       getItemByProjectId(project.id)?.engineStatus
+                    }
+                    commercialEntry={
+                      canViewCommercialPriority
+                        ? commercialMap.get(project.id) ?? null
+                        : null
                     }
                     onAction={(action, project) => {
                       if (action === "openSecondaryProducts") {
@@ -505,6 +558,11 @@ export function ProjectGrid() {
         open={!!selectedProject}
         initialTab={modalInitialTab}
         initialStepId={modalInitialStepId}
+        commercialEntry={
+          canViewCommercialPriority && selectedProject?.id
+            ? commercialMap.get(selectedProject.id) ?? null
+            : null
+        }
         onOpenChange={(open) => !open && handleCloseModal()}
         onUpdate={(updatedProject) => {
           updateProject.mutate({

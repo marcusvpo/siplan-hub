@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { useCopilot } from "@/hooks/useCopilot";
+import { useCopilot, useMyOperationalBriefing } from "@/hooks/useCopilot";
+import { getOperationalSystemStyle } from "@/components/Operational/OperationalBadges";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
@@ -111,6 +112,7 @@ export function CopilotChat({ showQuota = true, className }: CopilotChatProps) {
     hasAccess,
   } = useCopilot();
   const { projects } = useProjectsV2();
+  const { data: myBriefing } = useMyOperationalBriefing();
   const [question, setQuestion] = useState("");
   const [scope, setScope] = useState<"todos" | "ativos">("todos");
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -295,7 +297,139 @@ export function CopilotChat({ showQuota = true, className }: CopilotChatProps) {
           </div>
         )}
         {visibleJobs.length === 0 && (
-          <div className="pt-6 space-y-4">
+          <div className="pt-4 space-y-4">
+            {myBriefing && (
+              <div className="rounded-xl border border-primary/25 bg-card p-3.5 shadow-sm space-y-3">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0 space-y-1">
+                    <p className="text-xs font-bold text-primary flex items-center gap-1.5">
+                      <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                      Meu Briefing Operacional da Semana
+                    </p>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {myBriefing.orion_systems.length > 0 ? (
+                        myBriefing.orion_systems.map((sys) => {
+                          const style = getOperationalSystemStyle(sys);
+                          return (
+                            <Badge
+                              key={sys}
+                              variant="outline"
+                              className={cn("h-5 gap-1 px-1.5 text-[10px] font-semibold", style.softClass)}
+                            >
+                              <span className={cn("h-1.5 w-1.5 rounded-full", style.dotClass)} />
+                              {sys}
+                            </Badge>
+                          );
+                        })
+                      ) : (
+                        <Badge variant="secondary" className="h-5 text-[10px]">
+                          Visão Global do Portfólio
+                        </Badge>
+                      )}
+                      {myBriefing.role_labels.slice(0, 3).map((r) => (
+                        <Badge key={r} variant="outline" className="h-5 text-[10px]">
+                          {r}
+                        </Badge>
+                      ))}
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-7 gap-1 text-[11px] self-start sm:self-auto"
+                    onClick={() => {
+                      const scopeText =
+                        myBriefing.orion_systems.length > 0 && !myBriefing.is_global_scope
+                          ? `nos sistemas ${myBriefing.orion_systems.join(" e ")}`
+                          : "no portfólio geral";
+                      const roleText =
+                        myBriefing.role_labels.length > 0
+                          ? ` considerando meu papel de ${myBriefing.role_labels.join(", ")}`
+                          : "";
+                      setQuestion(
+                        `Gere meu briefing executivo da semana ${scopeText}${roleText}: principais riscos, próximos Go-Lives, projetos em pós-implantação e gargalos prioritários.`
+                      );
+                    }}
+                  >
+                    <Sparkles className="h-3 w-3 text-primary" />
+                    Aprofundar com IA
+                  </Button>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 text-xs">
+                  <div className="rounded-lg border bg-muted/25 px-2.5 py-2">
+                    <span className="block text-[10px] text-muted-foreground">Projetos Ativos</span>
+                    <strong className="text-base font-black">{myBriefing.active_projects_count}</strong>
+                  </div>
+                  <div className="rounded-lg border bg-muted/25 px-2.5 py-2">
+                    <span className="block text-[10px] text-muted-foreground">Bloqueados</span>
+                    <strong className={cn("text-base font-black", myBriefing.blocked_projects_count > 0 && "text-amber-600")}>
+                      {myBriefing.blocked_projects_count}
+                    </strong>
+                  </div>
+                  <div className="rounded-lg border bg-muted/25 px-2.5 py-2">
+                    <span className="block text-[10px] text-muted-foreground">Go-Lives (14d)</span>
+                    <strong className="text-base font-black text-blue-600 dark:text-blue-400">
+                      {myBriefing.upcoming_golives.length}
+                    </strong>
+                  </div>
+                  <div className="rounded-lg border bg-muted/25 px-2.5 py-2">
+                    <span className="block text-[10px] text-muted-foreground">Em Pós (WhatsApp)</span>
+                    <strong className="text-base font-black text-emerald-600 dark:text-emerald-400">
+                      {myBriefing.active_post_projects.length}
+                    </strong>
+                  </div>
+                </div>
+
+                {(myBriefing.upcoming_golives.length > 0 || myBriefing.active_post_projects.length > 0) && (
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 text-[11px]">
+                    {myBriefing.upcoming_golives.length > 0 && (
+                      <div className="rounded-lg border bg-background/60 p-2 space-y-1">
+                        <p className="font-bold text-muted-foreground uppercase text-[10px]">
+                          Próximos Go-Lives
+                        </p>
+                        {myBriefing.upcoming_golives.slice(0, 3).map((g) => (
+                          <div key={g.id} className="flex items-center justify-between gap-2">
+                            <span className="truncate font-medium">{g.client_name}</span>
+                            <span className="shrink-0 text-[10px] text-muted-foreground">
+                              {g.system_type} · {g.phase1_start.split("-").reverse().slice(0, 2).join("/")}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    {myBriefing.active_post_projects.length > 0 && (
+                      <div className="rounded-lg border bg-background/60 p-2 space-y-1">
+                        <p className="font-bold text-muted-foreground uppercase text-[10px]">
+                          Pós-Implantação Ativos
+                        </p>
+                        {myBriefing.active_post_projects.slice(0, 3).map((p) => (
+                          <div key={p.id} className="flex items-center justify-between gap-2">
+                            <span className="truncate font-medium">{p.client_name}</span>
+                            <span className="shrink-0 text-[10px] text-muted-foreground">
+                              {p.system_type} · {p.post_responsible}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {myBriefing.upcoming_vacations.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-amber-800 dark:text-amber-300 bg-amber-500/10 border border-amber-500/25 rounded-lg px-2.5 py-1.5">
+                    <span className="font-bold">🌴 Férias na equipe (14d):</span>
+                    {myBriefing.upcoming_vacations.slice(0, 4).map((v) => (
+                      <span key={v.id} className="rounded bg-background/70 px-1.5 py-0.5 text-[10px] font-medium">
+                        {v.collaborator_name} ({v.start_date.split("-").reverse().slice(0, 2).join("/")}–{v.end_date.split("-").reverse().slice(0, 2).join("/")})
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
             {digest?.content && (
               <div className="rounded-lg border bg-primary/5 p-3">
                 <p className="text-xs font-semibold text-primary flex items-center gap-1 mb-1">

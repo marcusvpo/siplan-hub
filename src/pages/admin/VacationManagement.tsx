@@ -76,6 +76,8 @@ import { cn } from "@/lib/utils";
 import { AdminListPager } from "@/components/Admin/AdminListPagination";
 import { useAdminListPagination } from "@/hooks/useAdminListPagination";
 import { normalizeText } from "@/lib/project-calendar-events";
+import { useOperationalCollaborators } from "@/hooks/useOperationalMapping";
+import { resolveVacationImplantadorId } from "@/utils/operational-stage-helpers";
 
 export default function VacationManagement() {
   const {
@@ -86,6 +88,7 @@ export default function VacationManagement() {
     deleteVacation,
     checkOverlapWithExisting,
   } = useVacations();
+  const { data: operationalCollaborators = [] } = useOperationalCollaborators();
 
   // Permissões do recurso de férias
   const { hasPermission } = usePermissions();
@@ -113,16 +116,59 @@ export default function VacationManagement() {
   const [formData, setFormData] = useState<VacationInput>({
     implantador_name: "",
     implantador_id: null,
+    user_id: null,
+    role_label: null,
     start_date: "",
     end_date: "",
     description: "",
   });
 
-  // Lista unificada de membros (CALENDAR_MEMBERS + eventuais membros adicionais presentes em vacations)
-  const allMembers = useMemo<CalendarMember[]>(() => {
-    const list = [...CALENDAR_MEMBERS];
+  // Lista unificada de membros: CALENDAR_MEMBERS (preservando IDs oficiais do /calendar) + todos os colaboradores ativos do HUB
+  const allMembers = useMemo<(CalendarMember & { userId?: string | null })[]>(() => {
+    const list: (CalendarMember & { userId?: string | null })[] = CALENDAR_MEMBERS.map((cm) => {
+      const matchedCollab = operationalCollaborators.find(
+        (c) => c.is_active && normalizeText(c.full_name) === normalizeText(cm.name)
+      );
+      return {
+        ...cm,
+        userId: matchedCollab?.id ?? null,
+      };
+    });
     const knownIds = new Set(list.map((m) => m.id));
     const knownNames = new Set(list.map((m) => normalizeText(m.name)));
+
+    operationalCollaborators
+      .filter((c) => c.is_active)
+      .forEach((collab) => {
+        const norm = normalizeText(collab.full_name);
+        if (knownNames.has(norm)) return;
+        const memberId = resolveVacationImplantadorId(collab.full_name);
+        if (knownIds.has(memberId)) return;
+        knownIds.add(memberId);
+        knownNames.add(norm);
+        const roleLabel =
+          collab.operationalRoles.map((r) => r.name).join(" · ") ||
+          collab.team ||
+          "Colaborador";
+        const sysLabel = collab.operationalSystems
+          .filter((s) => s.category === "orion")
+          .map((s) => s.name)
+          .join(", ");
+        list.push({
+          id: memberId,
+          userId: collab.id,
+          name: collab.full_name,
+          initials: collab.full_name
+            .split(" ")
+            .map((p) => p[0])
+            .slice(0, 2)
+            .join("")
+            .toUpperCase(),
+          role: roleLabel,
+          color: "bg-indigo-600",
+          defaultSystem: sysLabel || roleLabel,
+        });
+      });
 
     vacations.forEach((v) => {
       const norm = normalizeText(v.implantador_name);
@@ -131,6 +177,7 @@ export default function VacationManagement() {
         knownNames.add(norm);
         list.push({
           id: v.implantador_id,
+          userId: v.user_id ?? null,
           name: v.implantador_name,
           initials: v.implantador_name
             .split(" ")
@@ -138,15 +185,15 @@ export default function VacationManagement() {
             .slice(0, 2)
             .join("")
             .toUpperCase(),
-          role: "Implantador",
+          role: v.role_label || "Colaborador",
           color: "bg-slate-600",
-          defaultSystem: "Geral",
+          defaultSystem: v.role_label || "Geral",
         });
       }
     });
 
     return list;
-  }, [vacations]);
+  }, [vacations, operationalCollaborators]);
 
   // Helpers de Status e Duração
   const getVacationStatus = (vacation: Vacation) => {
@@ -281,6 +328,8 @@ export default function VacationManagement() {
     setFormData({
       implantador_name: "",
       implantador_id: null,
+      user_id: null,
+      role_label: null,
       start_date: "",
       end_date: "",
       description: "",
@@ -294,11 +343,13 @@ export default function VacationManagement() {
     setDialogOpen(true);
   };
 
-  const handleOpenCreateForMember = (member: CalendarMember) => {
+  const handleOpenCreateForMember = (member: CalendarMember & { userId?: string | null }) => {
     resetForm();
     setFormData({
       implantador_name: member.name,
       implantador_id: member.id,
+      user_id: member.userId ?? null,
+      role_label: member.role || null,
       start_date: "",
       end_date: "",
       description: "",
@@ -312,6 +363,8 @@ export default function VacationManagement() {
     setFormData({
       implantador_name: vacation.implantador_name,
       implantador_id: vacation.implantador_id,
+      user_id: vacation.user_id ?? null,
+      role_label: vacation.role_label ?? null,
       start_date: vacation.start_date,
       end_date: vacation.end_date,
       description: vacation.description || "",
@@ -327,6 +380,8 @@ export default function VacationManagement() {
         ...prev,
         implantador_name: member.name,
         implantador_id: member.id,
+        user_id: member.userId ?? null,
+        role_label: member.role || null,
       }));
     }
   };
@@ -965,7 +1020,7 @@ export default function VacationManagement() {
             {/* Seleção do Implantador */}
             <div className="space-y-1.5">
               <Label htmlFor="implantador" className="text-xs font-semibold">
-                Implantador Responsável
+                Colaborador (Implantação, Pós, SD, Infra, Conversão, CS...)
               </Label>
               {isPreselectedMember ? (
                 <div className="flex items-center justify-between rounded-md border bg-muted/40 px-3 py-2 text-xs">
@@ -988,7 +1043,7 @@ export default function VacationManagement() {
                   onValueChange={handleMemberSelect}
                 >
                   <SelectTrigger className="h-9 text-xs">
-                    <SelectValue placeholder="Selecione o implantador" />
+                    <SelectValue placeholder="Selecione o colaborador ativo do HUB" />
                   </SelectTrigger>
                   <SelectContent>
                     {allMembers.map((member) => (

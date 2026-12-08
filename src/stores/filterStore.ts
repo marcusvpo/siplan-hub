@@ -1,12 +1,14 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { StageStatus } from '@/types/ProjectV2';
+import type { CommercialPriorityLevel } from '@/integrations/supabase/types';
 
-export type SortOrder = 'alpha-asc' | 'alpha-desc' | 'uat-asc' | 'uat-desc' | 'created-asc' | 'created-desc' | 'progress-asc' | 'progress-desc';
+export type SortOrder = 'alpha-asc' | 'alpha-desc' | 'uat-asc' | 'uat-desc' | 'created-asc' | 'created-desc' | 'progress-asc' | 'progress-desc' | 'commercial-priority';
 export type ViewPreset = 'all' | 'active' | 'post' | 'paused' | 'done' | 'custom';
 export type HealthFilter = 'all' | 'ok' | 'warning' | 'critical';
 export type StageFilter = 'all' | 'infra' | 'adherence' | 'conversion' | 'environment' | 'implementation' | 'post';
 export type StageStatusFilter = 'all' | StageStatus;
+export type CommercialFarolFilter = 'all' | CommercialPriorityLevel | 'with_alerts';
 
 export interface SavedFilter {
   id: string;
@@ -25,6 +27,7 @@ export interface FilterState {
   stageStatus: StageStatusFilter;
   projectLeader: string;
   systemType: string;
+  commercialFarol: CommercialFarolFilter;
   sortOrder: SortOrder;
   dateFrom: string;
   dateTo: string;
@@ -43,6 +46,7 @@ interface FilterStore extends FilterState {
   setStageStatus: (status: StageStatusFilter) => void;
   setProjectLeader: (leader: string) => void;
   setSystemType: (type: string) => void;
+  setCommercialFarol: (farol: CommercialFarolFilter) => void;
   setSortOrder: (order: SortOrder) => void;
   setDateFrom: (date: string) => void;
   setDateTo: (date: string) => void;
@@ -75,6 +79,7 @@ const defaultFilters: FilterState = {
   stageStatus: "all",
   projectLeader: "",
   systemType: "",
+  commercialFarol: "all",
   sortOrder: "uat-desc",
   dateFrom: "",
   dateTo: "",
@@ -103,6 +108,7 @@ export const useFilterStore = create<FilterStore>()(
       setStageStatus: (stageStatus) => set({ stageStatus, activeFilterId: null }),
       setProjectLeader: (leader) => set({ projectLeader: leader, activeFilterId: null }),
       setSystemType: (type) => set({ systemType: type, activeFilterId: null }),
+      setCommercialFarol: (commercialFarol) => set({ commercialFarol, activeFilterId: null }),
       setSortOrder: (order) => set({ sortOrder: order }),
       setDateFrom: (date) => set({ dateFrom: date, activeFilterId: null }),
       setDateTo: (date) => set({ dateTo: date, activeFilterId: null }),
@@ -119,6 +125,7 @@ export const useFilterStore = create<FilterStore>()(
           stageStatus: state.stageStatus,
           projectLeader: state.projectLeader,
           systemType: state.systemType,
+          commercialFarol: state.commercialFarol,
           sortOrder: state.sortOrder,
           dateFrom: state.dateFrom,
           dateTo: state.dateTo,
@@ -145,6 +152,7 @@ export const useFilterStore = create<FilterStore>()(
             stageStatus:
               filter.filters.stageStatus ??
               (currentStage === "all" ? "all" : "in-progress"),
+            commercialFarol: filter.filters.commercialFarol ?? "all",
             activeFilterId: id,
           });
         }
@@ -192,6 +200,7 @@ export const useFilterStore = create<FilterStore>()(
           stageStatus:
             persisted.stageStatus ??
             (currentStage === "all" ? "all" : "in-progress"),
+          commercialFarol: persisted.commercialFarol ?? currentState.commercialFarol,
         };
       },
     }

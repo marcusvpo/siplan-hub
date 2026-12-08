@@ -32,6 +32,8 @@ import {
   syncProjectStagesIntoObservations,
 } from "@/utils/default-project-observations";
 import { computeObservationsDrift } from "@/utils/project-observations-sync";
+import { useOperationalCollaborators } from "@/hooks/useOperationalMapping";
+import { extractAnalystMentionsFromLexical, normalizeOperationalText } from "@/utils/operational-stage-helpers";
 
 interface TabProps {
   project: ProjectV2;
@@ -50,6 +52,7 @@ export function GeneralInfoTab({
   const { data, updateField, saveState } = useProjectForm(project, onUpdate);
   const { canEditProjects } = usePermissions();
   const { user } = useAuth();
+  const { data: operationalCollaborators = [] } = useOperationalCollaborators();
   const navigate = useNavigate();
   const currentUserName =
     user?.user_metadata?.full_name || user?.email || "Usuário";
@@ -143,16 +146,72 @@ export function GeneralInfoTab({
     project.notes?.lastEditedAt ? new Date(project.notes.lastEditedAt).getTime() : 0,
   );
   const lastConflictCheckRef = useRef<number>(0);
+  const notifiedMentionsRef = useRef<Set<string>>(new Set());
 
-  // Atualiza baseline de timestamp quando troca de projeto
+  // Atualiza baseline de timestamp e menções já existentes quando troca de projeto
   useEffect(() => {
     loadedNotesAtRef.current = project.notes?.lastEditedAt
       ? new Date(project.notes.lastEditedAt).getTime()
       : 0;
+    const initialRaw = project.notes?.blocks?.[0]?.content || "";
+    const initialMentions = extractAnalystMentionsFromLexical(initialRaw);
+    notifiedMentionsRef.current = new Set(
+      initialMentions.map((m) => (m.mentionId || normalizeOperationalText(m.label)).toLowerCase())
+    );
     setConcurrencyConflict(null);
     setDriftDismissed(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [project.id]);
+
+  // Dispara notificação in-app no sino para novos colaboradores mencionados via @analista
+  useEffect(() => {
+    if (saveState.status !== "success" || !notesContent || !data.id) return;
+    const currentMentions = extractAnalystMentionsFromLexical(notesContent);
+    if (currentMentions.length === 0) return;
+
+    const activeCollaborators = operationalCollaborators.filter((c) => c.is_active);
+    if (activeCollaborators.length === 0) return;
+
+    const newTargetUsers: Array<{ id: string; name: string; dedupKey: string }> = [];
+
+    for (const mention of currentMentions) {
+      const dedupKey = (mention.mentionId || normalizeOperationalText(mention.label)).toLowerCase();
+      if (notifiedMentionsRef.current.has(dedupKey)) continue;
+
+      const matched = activeCollaborators.find(
+        (c) =>
+          c.id === mention.mentionId ||
+          normalizeOperationalText(c.full_name) === normalizeOperationalText(mention.label)
+      );
+
+      if (matched && matched.id !== user?.id) {
+        notifiedMentionsRef.current.add(dedupKey);
+        newTargetUsers.push({ id: matched.id, name: matched.full_name, dedupKey });
+      }
+    }
+
+    if (newTargetUsers.length === 0) return;
+
+    void (async () => {
+      try {
+        await supabase.from("notifications").insert(
+          newTargetUsers.map((target) => ({
+            user_id: target.id,
+            project_id: data.id,
+            type: "mention",
+            stage: "general",
+            priority: "normal",
+            category: "operational",
+            title: `Você foi mencionado em ${data.clientName}`,
+            message: `${currentUserName} mencionou você nas Observações Gerais do projeto ${data.clientName} (${data.systemType}).`,
+            action_url: `/projects?id=${data.id}`,
+          }))
+        );
+      } catch (err) {
+        console.error("Erro ao notificar menção de analista:", err);
+      }
+    })();
+  }, [saveState.status, notesContent, data.id, data.clientName, data.systemType, operationalCollaborators, user?.id, currentUserName]);
 
   const applyNotesUpdate = (content: string, forceTimestamp?: Date) => {
     const now = forceTimestamp || new Date();

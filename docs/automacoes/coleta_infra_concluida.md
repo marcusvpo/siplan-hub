@@ -135,7 +135,7 @@ return {
 
 ### Nó 4: Send Email (SMTP)
 * **Name:** `Email - Notificação de Coleta Concluída`
-* **To Email:** `marcus.vinicius@siplan.com.br, hugo.santariosi@siplan.com.br, bruno.fernandes@siplan.com.br, alex.silva@siplan.com.br`
+* **To Email:** Dinâmico via `notification_routing_rules` (`resolve_event_routing_recipients('infra_started')` -> payload `to_emails` / `cc_emails`, contemplando equipe ativa de Infra & Ambiente e BKO; ex-colaboradores desativados nunca são incluídos).
 * **Subject:** `🖥️ [SIPLAN HUB] Coleta de Infra Recebida — {{ $json.body.record.client_name }} (#{{ $json.body.record.ticket_number }})`
 * **Format:** `HTML`
 * **Body (HTML):** *(Utilizar o template HTML da Seção 4 abaixo)*

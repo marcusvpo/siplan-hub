@@ -756,10 +756,11 @@ export const pageHelpData: PageHelpInfo[] = [
     description:
       "Tela operacional central da Implantação. Permite filtrar todos os cartórios cadastrados, monitorar Health Score, criar novos projetos e atualizar os formulários dos estágios V2.",
     keyFeatures: [
-      "Filtros avançados por etapa, status da etapa, Health Score, sistema e analista",
+      "Filtros avançados por etapa, status da etapa, Health Score, sistema, analista e Farol de Prioridade Comercial",
+      "Ordenação por Prioridade Comercial (rank interno + Data de Venda), exibindo nos cards os 5 Faróis humanos e Provocações Operacionais / Conflitos para usuários autorizados",
       "Pesquisa avançada em observações e textos livres (botão 'Pesquisar notas' ao lado de 'Ordenar') com preview destacado da seção exata e abertura direta na etapa",
       "Barra de pesquisa rápida com busca por serventia e CNS",
-      "Modal de detalhes com abas organizadas por Estágios, Notas e Histórico",
+      "Modal de detalhes com tag interativa do Farol no cabeçalho que abre o popup dedicado 'Prioridade Comercial & Provocações' (motivos qualitativos, divergências, Acordo Comercial com RBAC e atalho para /commercial/priorizacao), preservando a timeline e Observações Gerais visíveis no topo da aba Informações Gerais",
       "Criação e sincronização automática de cartório, usuário padronizado e conteúdos no Siplan Skills com 1 clique",
       "Recurso de Autosave automático com salvamento contínuo em segundo plano",
     ],
@@ -804,6 +805,12 @@ export const pageHelpData: PageHelpInfo[] = [
         title: "Novo Cartório",
         description:
           "Utilize o botão '+ Novo Projeto' no canto superior direito para cadastrar uma nova implantação.",
+        variant: "info",
+      },
+      {
+        title: "Priorização Comercial (Zero-Storage Financeiro)",
+        description:
+          "Para usuários com permissão commercial_prioritization:view, os cards e o modal exibem apenas os 5 Faróis humanos (Acordo Comercial, Prioridade Máxima, Prioridade Alta, Prioridade Padrão e Aguardar / Pausado) e provocações operacionais, sem exibir cifras monetárias.",
         variant: "info",
       },
     ],
@@ -1113,6 +1120,51 @@ export const pageHelpData: PageHelpInfo[] = [
       { label: "Bloqueios", path: "/commercial/blockers" },
       { label: "Contatos", path: "/commercial/contacts" },
       { label: "Checklists", path: "/commercial/checklists" },
+      { label: "Priorização Comercial", path: "/commercial/priorizacao" },
+    ],
+  },
+  {
+    route: "/commercial/priorizacao",
+    title: "Priorização Comercial",
+    subtitle: "Fila Priorizada em 5 Faróis (Zero-Storage Financeiro)",
+    moduleName: "Comercial",
+    icon: ListChecks,
+    description:
+      "Consolida o backlog da aba Orion da planilha comercial em 5 Faróis humanos (Acordo Comercial, Prioridade Máxima, Alta, Padrão e Aguardar), correlacionando pedidos, Cód. PN e projetos ativos do HUB sem armazenar valores monetários em R$.",
+    keyFeatures: [
+      "Sincronização da planilha comercial (.xlsx, aba Orion) em memória volátil sem gravar cifras em R$",
+      "Classificação visual em 5 Faróis humanos com justificativas claras e filtro rápido",
+      "Marcação de Acordo Comercial com justificativa auditável para casos negociados",
+      "Auditoria automática de pré-projetos sem cadastro no HUB, divergências e itens aguardando faturamento",
+      "Configuração da régua de pesos e limiares por gestores autorizados",
+    ],
+    steps: [
+      {
+        stepNumber: 1,
+        title: "Sincronize a Planilha (.xlsx)",
+        description:
+          "Clique em 'Sincronizar Planilha (.xlsx)' ou aguarde a sincronização automática via ponte n8n para atualizar os faróis.",
+        icon: FileSpreadsheet,
+      },
+      {
+        stepNumber: 2,
+        title: "Analise a Fila e Provocações",
+        description:
+          "Filtre por Farol ou Sistema e acompanhe alertas de conflitos de agenda, férias, feriados ou bloqueios de conversão/infra.",
+        icon: AlertCircle,
+      },
+      {
+        stepNumber: 3,
+        title: "Registre Acordos ou Ajuste a Régua",
+        description:
+          "Use 'Acordo Comercial' para elevar casos negociados diretamente com o cliente ou 'Configurar Régua' para ajustar pesos e cortes.",
+        icon: Settings2,
+      },
+    ],
+    quickLinks: [
+      { label: "Central Comercial", path: "/commercial" },
+      { label: "Bloqueios", path: "/commercial/blockers" },
+      { label: "Projetos", path: "/projects" },
     ],
   },
   {
@@ -1896,29 +1948,75 @@ export const pageHelpData: PageHelpInfo[] = [
   },
   {
     route: "/implantadores/transicao",
-    title: "Documento de Transição para Suporte",
-    subtitle: "Passagem de Bastão (Handover)",
+    title: "Biblioteca de Documentos de Transição (DTC)",
+    subtitle: "Acervo Central de Passagem de Bastão",
     moduleName: "Implantadores",
     icon: FileText,
     description:
-      "Formulário formal de conclusão da implantação e transferência do cartório da equipe de implantação para a equipe de Suporte 0800 e CS/CX.",
+      "Biblioteca central com todos os Documentos de Transição de Conhecimento (DTC) criados no HUB, com filtros por sistema e status, KPIs de pendências abertas e acesso direto à visualização, edição, PDF e HTML interativo.",
     keyFeatures: [
-      "Checklist final de validação do Go-Live",
-      "Observações sobre particularidades do cartório para a equipe de suporte",
-      "Formalização do encerramento da implantação",
+      "Listagem limpa apenas dos projetos que já possuem DTC iniciado ou finalizado",
+      "KPIs executivos clicáveis (Total, Finalizados, Em Rascunho e Pendências Abertas) e filtros rápidos por busca, status e sistema",
+      "Modal de Detalhes ao clicar em qualquer cartão, reunindo resumo operacional, indicadores do documento e o Registro de Disparo de E-mail vinculado àquele DTC (status, implantador e destinatários Para/TO e Cópia/CC)",
+      "Prévia automática dos destinatários de e-mail mesmo para DTCs ainda em Rascunho",
+      "Atalho '+ Novo DTC' para iniciar um documento para qualquer projeto elegível",
+      "Ações diretas no modal para Visualizar, Editar, abrir o Projeto ou baixar PDF oficial e HTML interativo",
     ],
     steps: [
       {
         stepNumber: 1,
-        title: "Preencha as Notas da Transição",
+        title: "Localize um DTC Existente ou Inicie um Novo",
         description:
-          "Descreva especificidades do cliente que ajudem o suporte no atendimento 0800.",
+          "Use os KPIs clicáveis e filtros da biblioteca para consultar DTCs já criados ou clique em '+ Novo DTC' para escolher um cartório.",
+        icon: Search,
+      },
+      {
+        stepNumber: 2,
+        title: "Clique no Cartão para Ver Detalhes, Disparos e Ações",
+        description:
+          "Ao clicar em um cartão, abre-se o modal com o resumo completo, o registro de disparo de e-mail (Para/TO e Cópia/CC) e os botões para Visualizar, Editar ou exportar em PDF/HTML.",
+        icon: CheckCircle2,
+      },
+    ],
+  },
+  {
+    route: "/projects/:id/transition",
+    title: "Editor de Transição de Conhecimento (DTC)",
+    subtitle: "Passagem de Bastão Estruturada & Completa",
+    moduleName: "Implantadores",
+    icon: FileText,
+    description:
+      "Tela unificada para preenchimento, anexação de documentos assinados, visualização completa (?mode=view), consulta ao Histórico do projeto e exportação em PDF/HTML do Documento de Transição de Conhecimento.",
+    keyFeatures: [
+      "Três modos integrados no topo: Edição, Visualização (?mode=view) e Histórico do Projeto (LogsTab)",
+      "Resumo sincronizado das etapas do HUB, alerta de Produtos Secundários e cálculo automático de 10 dias úteis do pós-implantação",
+      "Anexos assinados no topo (RAT, Migração/Catálogo de Conversão, Treinamentos) enviados junto no e-mail",
+      "Credenciais mascaradas com controle de exibição (olho) e cópia rápida",
+      "Situação da Implantação com ditado por voz, Acompanhamento Diário por data e Movimentações Pós-Virada",
+      "Equipe Local unificada com Key Users, setor, telefone e suíte WhatsApp (.vcf, .zip, copiar e compartilhar)",
+      "Ganhos Operacionais, Pendências da Implantação, Sugestões de Melhoria e Chamados 0800",
+      "Satisfação do Cliente (1–5 estrelas), geração de Considerações Finais com IA e leitura por voz (Ouvir DTC)",
+    ],
+    steps: [
+      {
+        stepNumber: 1,
+        title: "Anexe Documentos Assinados e Confira o Resumo",
+        description:
+          "No topo da tela, anexe os documentos digitalizados (RAT, Migração, Treinamentos) e confira o resumo sincronizado do projeto.",
         icon: FileText,
       },
       {
         stepNumber: 2,
-        title: "Finalize a Passagem",
-        description: "Conclua o termo para notificar a equipe de suporte.",
+        title: "Preencha Contato, Situação, Equipe, Ganhos e Pendências",
+        description:
+          "Use os editores rich text (com suporte a voz), registre volumes pós-virada, equipe local/Key Users, ganhos operacionais, pendências, sugestões e chamados 0800.",
+        icon: ClipboardList,
+      },
+      {
+        stepNumber: 3,
+        title: "Gere Considerações com IA, Visualize e Finalize",
+        description:
+          "Avalie a satisfação do cliente, use 'Gerar com IA' se desejar, revise no modo Visualização e clique em Finalizar & Enviar Transição.",
         icon: CheckCircle2,
       },
     ],
@@ -2409,6 +2507,7 @@ export const pageHelpData: PageHelpInfo[] = [
       "Central restrita a Administradores para gestão de contas de usuários, matriz de permissões por perfil (RBAC), equipes, configurações do sistema e auditoria de segurança.",
     keyFeatures: [
       "Gestão de Usuários e Atribuições (/admin/users)",
+      "Mapeamento Operacional de Sistemas, Equipes e Papéis (/admin/mapeamento)",
       "Matriz de Permissões e Perfis - RBAC (/admin/roles)",
       "Configuração de Equipes, Gestores e Áreas (/admin/teams-config)",
       "Monitoramento de Infraestrutura, Storage e Workers (/admin/infra)",
@@ -2431,6 +2530,7 @@ export const pageHelpData: PageHelpInfo[] = [
     ],
     quickLinks: [
       { label: "Usuários", path: "/admin/users" },
+      { label: "Mapeamento Operacional", path: "/admin/mapeamento" },
       { label: "Matriz de Permissões", path: "/admin/roles" },
       { label: "Equipes", path: "/admin/teams-config" },
       { label: "Infraestrutura", path: "/admin/infra" },
@@ -2445,11 +2545,11 @@ export const pageHelpData: PageHelpInfo[] = [
     moduleName: "Administração",
     icon: Users,
     description:
-      "Gerenciamento de contas dos usuários do sistema. Permite convidar novos colaboradores, alterar perfis (Roles), redefinir senhas e ativar ou desativar contas.",
+      "Gerenciamento de contas dos usuários do sistema. Permite cadastrar novos colaboradores já vinculados a múltiplas equipes, papéis operacionais e sistemas Orion/Legados, alterar perfis RBAC, redefinir senhas e ativar ou desativar contas com bloqueio real no Auth.",
     keyFeatures: [
-      "Lista de usuários com perfil, e-mail e último acesso",
-      "Cadastro e convite de novos usuários",
-      "Vínculo de usuários com equipes e perfis RBAC",
+      "Cadastro e edição de usuários com seleção de multi-equipes, papéis e sistemas",
+      "Desativação e reativação de contas com bloqueio real no Supabase Auth",
+      "Vínculo de usuários com perfis RBAC e atalho direto para a Matriz Operacional",
     ],
     steps: [
       {
@@ -2465,6 +2565,53 @@ export const pageHelpData: PageHelpInfo[] = [
         description:
           "Altere o grupo de acesso (Admin, Gestor, Analista) conforme o cargo do colaborador.",
         icon: Shield,
+      },
+    ],
+  },
+  {
+    route: "/admin/mapeamento",
+    title: "Mapeamento Operacional & Sistemas",
+    subtitle: "Matriz Dinâmica de Equipes, Papéis e Produtos Orion/Legados",
+    moduleName: "Administração",
+    icon: Layers,
+    description:
+      "Central administrativa para sincronizar cada colaborador do Siplan HUB às suas equipes reais (com suporte a multi-equipes), papéis operacionais (Analista SD, Líder Técnico, Pós-Implantação, Product Manager, Diretoria, Implantação BKO, etc.) e sistemas atendidos (Orion TN em vermelho, Orion PRO em azul, Orion REG em verde e Sistemas Legados).",
+    keyFeatures: [
+      "KPIs clicáveis com filtro instantâneo de 'Pendentes de Mapeamento', sistemas Orion e desligados",
+      "Edição rápida em painel lateral e Edição em Lote para múltiplos colaboradores",
+      "Radar de Cobertura & Risco (Mapa de Calor / Bus Factor) cruzando Sistemas × Papéis × Férias dos próximos 30 dias",
+      "Simulador de Vínculos & Disparos (DTC) com alertas de férias (🌴) mostrando em tempo real Diretoria, Produtos e Pós-Implantação por sistema",
+      "Catálogo 100% personalizável para criar ou editar sistemas e papéis sem alterar código",
+      "Desativação e reativação de contas com bloqueio real no Supabase Auth",
+    ],
+    steps: [
+      {
+        stepNumber: 1,
+        title: "Filtre os Pendentes ou Busque um Colaborador",
+        description:
+          "Use os cards no topo (ex.: 'Pendentes' ou 'Orion TN/PRO/REG') ou os filtros por equipe, papel e sistema.",
+        icon: Filter,
+      },
+      {
+        stepNumber: 2,
+        title: "Vincule Equipes, Papéis e Sistemas",
+        description:
+          "Clique em 'Mapear' para abrir o painel lateral e marcar múltiplas equipes, papéis (como Líder Técnico e Pós-Implantação) e sistemas Orion/Legados.",
+        icon: CheckCircle2,
+      },
+      {
+        stepNumber: 3,
+        title: "Valide os Disparos no Simulador DTC",
+        description:
+          "Abra a aba 'Simulador DTC' para conferir exatamente quem receberá as automações de Transição de Conhecimento em cada sistema Orion.",
+        icon: Sparkles,
+      },
+      {
+        stepNumber: 4,
+        title: "Personalize o Catálogo quando Precisar",
+        description:
+          "Na aba 'Catálogo', cadastre novos sistemas ou papéis operacionais diretamente pela interface sem depender de deploys.",
+        icon: Settings2,
       },
     ],
   },
@@ -2579,9 +2726,11 @@ export const pageHelpData: PageHelpInfo[] = [
     moduleName: "Administração",
     icon: Calendar,
     description:
-      "Controle centralizado de férias e ausências dos implantadores. Permite cadastrar, editar e remover múltiplos períodos de descanso para cada colaborador, com sincronização em tempo real na Timeline (/calendar) e prevenção automática de conflitos na Fase 1.",
+      "Controle centralizado de férias e ausências de qualquer colaborador ativo do Siplan HUB (Implantadores, Pós-Implantação, Líderes Técnicos SD, Infra, Conversão e CS/CX). Sincroniza em tempo real com a Timeline (/calendar), com o Radar de Cobertura & Risco e com o Simulador DTC em /admin/mapeamento.",
     keyFeatures: [
-      "Múltiplos períodos de férias independentes para cada implantador",
+      "Suporte universal a todos os colaboradores ativos do HUB (mantendo compatibilidade integral dos implantadores no /calendar)",
+      "Múltiplos períodos de férias independentes por colaborador com detecção de sobreposição",
+      "Sinalização automática (🌴 Em Férias) no Simulador DTC, Radar de Risco, seletores de responsáveis e Briefing do Copiloto",
       "Visão agrupada por colaborador em cards com cálculo dinâmico de dias e atalhos rápidos",
       "Lista geral cronológica paginada com busca e filtros por status e implantador",
       "Sincronização 100% em tempo real com as raias da Timeline em /calendar",
@@ -2797,8 +2946,9 @@ export const pageHelpData: PageHelpInfo[] = [
     moduleName: "Administração",
     icon: BellRing,
     description:
-      "Visão executiva e gerencial de todas as notificações e alertas operacionais gerados no sistema, com filtros por etapas dos projetos, acompanhamento de SLAs e governança de leitura.",
+      "Visão executiva e gerencial de todas as notificações operacionais do sistema, somada ao Motor Visual de Regras de Disparo para configurar dinamicamente quem recebe alertas no Sino e e-mails (TO/CC) por etapa e sistema.",
     keyFeatures: [
+      "Aba 'Regras de Disparo (E-mail & Sino)': ative/pause eventos, configure papéis operacionais de Sino, E-mail TO/CC, filtro por sistema Orion e simule destinatários ao vivo",
       "Filtros de notificações por etapa do projeto (Infra, Aderência, Conversão, Ambiente, Fase 1 e Pós)",
       "Monitoramento de alertas críticos de SLA, conflitos de cronograma e reprovação de homologações",
       "Indicadores executivos com tempo médio de leitura (MTTR) e taxa de resolução de alertas",

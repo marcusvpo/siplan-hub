@@ -108,6 +108,7 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
   { resource: "commercial_deployment_forms", label: "Form. Nova Implantação", category: "Comercial", actions: ["view", "create", "delete"] },
   { resource: "commercial_checklists", label: "Checklist do Cliente", category: "Comercial", actions: ["view", "create", "delete"] },
   { resource: "commercial_checklist_questions", label: "Editor de Perguntas do Checklist", category: "Comercial", actions: ["manage"] },
+  { resource: "commercial_prioritization", label: "Priorização Comercial", category: "Comercial", actions: ["view", "edit", "execute", "manage"] },
 
   // Conversão
   { resource: "menu_conversao", label: "Menu Conversão", category: "Conversão", actions: ["view"] },
@@ -170,6 +171,7 @@ export const PERMISSION_RESOURCES: PermissionResourceDef[] = [
   { resource: "admin_panel", label: "Acesso ao Painel Administrativo", category: "Administração", actions: ["view"] },
   { resource: "admin_dashboard", label: "Admin - Dashboard", category: "Administração", actions: ["view"] },
   { resource: "users", label: "Admin - Usuários", category: "Administração", actions: ["view", "create", "edit", "delete", "execute"] },
+  { resource: "operational_mapping", label: "Admin - Mapeamento Operacional", category: "Administração", actions: ["view", "manage"] },
   { resource: "teams", label: "Admin - Configurações do Time", category: "Administração", actions: ["view", "create", "edit", "delete"] },
   { resource: "roles", label: "Admin - Perfis de Acesso", category: "Administração", actions: ["view", "manage"] },
   { resource: "vacations", label: "Admin - Férias", category: "Administração", actions: ["view", "create", "edit", "delete"] },

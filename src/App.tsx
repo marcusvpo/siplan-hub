@@ -92,6 +92,9 @@ const ImplantadoresHomologation = lazy(
 const CommercialChecklists = lazy(
   () => import("./pages/commercial/CommercialChecklists"),
 );
+const CommercialPrioritization = lazy(
+  () => import("./pages/commercial/CommercialPrioritization"),
+);
 const EditarChecklistComercial = lazy(
   () => import("./pages/commercial/EditarChecklistComercial"),
 );
@@ -129,6 +132,7 @@ const CsCxReports = lazy(() => import("./pages/cs-cx/CsCxReports"));
 const AdminLayout = lazy(() => import("./layouts/AdminLayout"));
 const AdminDashboard = lazy(() => import("./pages/admin/AdminDashboard"));
 const UserManagement = lazy(() => import("./pages/admin/UserManagement"));
+const OperationalMapping = lazy(() => import("./pages/admin/OperationalMapping"));
 const RolesManagement = lazy(() => import("./pages/admin/RolesManagement"));
 const TeamManagement = lazy(() => import("./pages/admin/TeamManagement"));
 const TeamAreasManagement = lazy(
@@ -149,6 +153,7 @@ const AdminChangelog = lazy(() => import("./pages/admin/AdminChangelog"));
 const AdminNotifications = lazy(() => import("./pages/admin/AdminNotifications"));
 const ProjectDetails = lazy(() => import("./pages/ProjectDetails"));
 const ProjectAdherenceForm = lazy(() => import("./pages/ProjectAdherenceForm"));
+const ProjectTransitionForm = lazy(() => import("./pages/ProjectTransitionForm"));
 const ProjectsKanban = lazy(() => import("./pages/ProjectsKanban"));
 const PosPanorama = lazy(() => import("./pages/PosPanorama"));
 const PosPanoramaGeral = lazy(() => import("./pages/PosPanoramaGeral"));
@@ -340,6 +345,16 @@ const App = () => (
                     <Suspense fallback={<PageLoader />}>
                       <RequirePermission resource="users">
                         <UserManagement />
+                      </RequirePermission>
+                    </Suspense>
+                  }
+                />
+                <Route
+                  path="mapeamento"
+                  element={
+                    <Suspense fallback={<PageLoader />}>
+                      <RequirePermission resource="operational_mapping">
+                        <OperationalMapping />
                       </RequirePermission>
                     </Suspense>
                   }
@@ -609,6 +624,14 @@ const App = () => (
                               </RequirePermission>
                             }
                           />
+                          <Route
+                            path="/projects/:id/transition"
+                            element={
+                              <RequirePermission resource="implantadores_transicao">
+                                <ProjectTransitionForm />
+                              </RequirePermission>
+                            }
+                          />
 
                           <Route
                             path="/calendar"
@@ -703,6 +726,14 @@ const App = () => (
                             element={
                               <RequirePermission resource="commercial_blockers">
                                 <CommercialBlockers />
+                              </RequirePermission>
+                            }
+                          />
+                          <Route
+                            path="/commercial/priorizacao"
+                            element={
+                              <RequirePermission resource="commercial_prioritization">
+                                <CommercialPrioritization />
                               </RequirePermission>
                             }
                           />

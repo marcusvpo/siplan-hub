@@ -13,6 +13,7 @@ interface AuthState {
   fullName: string | null;
   role: UserRole;
   team: string | null;
+  teams: string[];
   permissions: Permission[];
   loading: boolean;
   permissionsLoaded: boolean;
@@ -27,6 +28,7 @@ function emptyAuthState(session: Session | null, accessRevision: number): AuthSt
     fullName: null,
     role: null,
     team: null,
+    teams: [],
     permissions: [],
     loading: false,
     permissionsLoaded: !session?.user,
@@ -100,7 +102,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const profileResult = await withTimeout(
         supabase
           .from("profiles")
-          .select("role, team, full_name")
+          .select("role, team, teams, full_name, is_active")
           .eq("id", nextSession.user.id)
           .abortSignal(controller.signal)
           .single(),
@@ -110,7 +112,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (profileResult.error) throw profileResult.error;
       if (!profileResult.data?.role) throw new Error("Perfil sem função de acesso");
 
-      const profile = profileResult.data;
+      const profile = profileResult.data as {
+        role: string;
+        team?: string | null;
+        teams?: string[] | null;
+        full_name?: string | null;
+        is_active?: boolean | null;
+      };
+
+      if (profile.is_active === false || profile.role === "Sem acesso") {
+        errorMessage = "Sua conta foi desativada pelo administrador. Entre em contato com a gestão.";
+        throw new Error(errorMessage);
+      }
       errorMessage = "Não foi possível carregar suas permissões. Verifique sua conexão e tente novamente.";
       const [globalResult, csCxResult] = await withTimeout(
         Promise.all([
@@ -138,11 +151,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         uniquePermissions.set(`${permission.resource}:${permission.action}`, permission);
       }
 
+      const normalizedTeams = Array.isArray(profile.teams) && profile.teams.length > 0
+        ? profile.teams.filter((t): t is string => typeof t === "string" && t.trim().length > 0)
+        : profile.team
+          ? [profile.team]
+          : [];
+
       // Publica perfil e permissões juntos, somente para a sessão ainda vigente.
       publishAuth({
         ...emptyAuthState(nextSession, advanceAccessRevision()),
         role: profile.role,
-        team: profile.team || null,
+        team: profile.team || normalizedTeams[0] || null,
+        teams: normalizedTeams,
         fullName: profile.full_name || null,
         permissions: [...uniquePermissions.values()],
         permissionsLoaded: true,

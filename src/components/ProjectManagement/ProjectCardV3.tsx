@@ -29,6 +29,11 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import { EllevoTicketLink } from "@/components/EllevoTicketLink";
 import { format } from "date-fns";
@@ -45,6 +50,11 @@ import {
 import { isModelosTnProject } from "@/lib/project-stage-filters";
 import { getProjectOrionAdminStatus } from "@/lib/secondary-products";
 import { getEnvironmentSlaAlert } from "@/lib/environment-config";
+import type { CommercialBacklogEntryRow } from "@/integrations/supabase/types";
+import {
+  getPriorityFarolMeta,
+  parseCriticalityFlags,
+} from "@/utils/commercial-priority-farol";
 
 interface ProjectCardV3Props {
   project: ProjectV2;
@@ -53,6 +63,7 @@ interface ProjectCardV3Props {
   selected?: boolean;
   onSelect?: (selected: boolean) => void;
   engineStatus?: string | null;
+  commercialEntry?: CommercialBacklogEntryRow | null;
 }
 
 export function ProjectCardV3({
@@ -62,8 +73,30 @@ export function ProjectCardV3({
   selected,
   onSelect,
   engineStatus,
+  commercialEntry,
 }: ProjectCardV3Props) {
-  const { canDeleteProjects } = usePermissions();
+  const { canDeleteProjects, hasPermission } = usePermissions();
+  const canViewCommercialPriority =
+    typeof hasPermission === "function"
+      ? hasPermission("commercial_prioritization", "view")
+      : false;
+
+  const activeCommercialEntry =
+    canViewCommercialPriority &&
+    commercialEntry &&
+    commercialEntry.sheet_status !== "removed_from_sheet"
+      ? commercialEntry
+      : null;
+
+  const farolMeta = activeCommercialEntry
+    ? getPriorityFarolMeta(activeCommercialEntry.priority_level)
+    : null;
+  const criticalityFlags = activeCommercialEntry
+    ? parseCriticalityFlags(activeCommercialEntry.criticality_flags)
+    : [];
+  const dangerFlags = criticalityFlags.filter((flag) => flag.level === "danger");
+  const warnFlags = criticalityFlags.filter((flag) => flag.level === "warn");
+  const hasDangerFlags = dangerFlags.length > 0;
 
 
   // Predictability: Detect bottleneck(s) and stage readiness
@@ -342,7 +375,7 @@ export function ProjectCardV3({
           </h3>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 text-[10px] text-muted-foreground w-full min-w-0">
+        <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground w-full min-w-0">
           <Badge
             variant="outline"
             className="font-medium bg-muted/50 text-muted-foreground border-border/50 px-1 py-0 text-[10px] shrink-0"
@@ -353,6 +386,91 @@ export function ProjectCardV3({
             ticketNumber={project.ticketNumber}
             className="shrink-0 font-mono opacity-70"
           />
+
+          {farolMeta && (
+            <>
+              <Badge
+                variant="outline"
+                data-testid="commercial-farol-badge"
+                className={cn(
+                  "inline-flex max-w-full items-center gap-1 px-1.5 py-0 text-[10px] font-semibold",
+                  farolMeta.badgeClass,
+                )}
+                title={
+                  activeCommercialEntry?.priority_reasons?.[0] || farolMeta.description
+                }
+              >
+                <span
+                  className={cn("h-1.5 w-1.5 shrink-0 rounded-full", farolMeta.dotClass)}
+                />
+                <span className="truncate">{farolMeta.label}</span>
+              </Badge>
+
+              {criticalityFlags.length > 0 && (
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <button
+                      type="button"
+                      data-testid="commercial-provocations-trigger"
+                      data-severity={hasDangerFlags ? "danger" : "warn"}
+                      onClick={(e) => e.stopPropagation()}
+                      aria-label={`Ver ${criticalityFlags.length} provocação(ões) operacional(is) de ${project.clientName}`}
+                      title={criticalityFlags.map((flag) => flag.text).join(" | ")}
+                      className={cn(
+                        "inline-flex max-w-full min-w-0 items-center gap-1 rounded-md border px-1.5 py-0 text-[10px] font-semibold leading-tight transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+                        hasDangerFlags
+                          ? "border-rose-300 bg-rose-50 text-rose-800 hover:bg-rose-100 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-200 dark:hover:bg-rose-900/60"
+                          : "border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200 dark:hover:bg-amber-900/60",
+                      )}
+                    >
+                      {hasDangerFlags ? (
+                        <AlertCircle className="h-3 w-3 shrink-0" />
+                      ) : (
+                        <AlertTriangle className="h-3 w-3 shrink-0" />
+                      )}
+                      <span className="truncate">
+                        {hasDangerFlags
+                          ? `${dangerFlags.length} Conflito${dangerFlags.length > 1 ? "s" : ""}${
+                              warnFlags.length > 0 ? ` · +${warnFlags.length}` : ""
+                            }`
+                          : `${warnFlags.length} ${warnFlags.length === 1 ? "Provocação" : "Provocações"}`}
+                      </span>
+                    </button>
+                  </PopoverTrigger>
+                  <PopoverContent
+                    align="start"
+                    onClick={(e) => e.stopPropagation()}
+                    className="z-50 w-[min(calc(100vw-2rem),21rem)] space-y-2 p-3"
+                    data-testid="commercial-provocations-popover"
+                  >
+                    <p className="text-xs font-semibold text-foreground">
+                      Provocações Operacionais &amp; Conflitos
+                    </p>
+                    <div className="space-y-1.5">
+                      {criticalityFlags.map((flag, idx) => (
+                        <div
+                          key={idx}
+                          className={cn(
+                            "flex items-start gap-1.5 rounded-md border px-2 py-1.5 text-[11px] leading-snug",
+                            flag.level === "danger"
+                              ? "border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-200"
+                              : "border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900 dark:bg-amber-950/50 dark:text-amber-200",
+                          )}
+                        >
+                          {flag.level === "danger" ? (
+                            <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                          ) : (
+                            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                          )}
+                          <span className="min-w-0 break-words">{flag.text}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </PopoverContent>
+                </Popover>
+              )}
+            </>
+          )}
         </div>
 
         {(project.secondaryTicketsCount || 0) > 0 && (

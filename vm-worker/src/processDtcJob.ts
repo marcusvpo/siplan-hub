@@ -276,11 +276,92 @@ ${context}
 === FIM DO CONTEXTO ===`;
 }
 
+// Monta contexto a partir do novo modelo unificado (public.project_knowledge_transitions.document_data).
+// NUNCA inclui accessCards ou credenciais sensiveis.
+function buildUnifiedContext(doc: AnyObj, meta: ProjectMeta, proj: AnyObj): string {
+  const seg = (title: string, body: string): string =>
+    body && body.trim() ? `\n## ${title}\n${body.trim()}\n` : "";
+
+  const impl1 = parseMaybeJson(proj?.implementation_phase1);
+  const analista =
+    (impl1?.responsible as string) ||
+    (proj?.implementation_responsible as string) ||
+    (proj?.project_leader as string) ||
+    "-";
+  const periodo = [
+    fmtDate(impl1?.startDate || proj?.implementation_start_date),
+    fmtDate(impl1?.endDate || proj?.implementation_end_date),
+  ]
+    .filter(Boolean)
+    .join(" a ");
+
+  const systemsList = Array.isArray(doc?.installedSystems)
+    ? doc.installedSystems
+        .map((s: AnyObj) => (s?.version ? `${s.name} (${s.version})` : s?.name))
+        .filter(Boolean)
+        .join(", ")
+    : "";
+
+  const situationText = Array.isArray(doc?.situationTopics)
+    ? doc.situationTopics
+        .map((t: AnyObj) => {
+          const body = lexToText(t?.content);
+          return body ? `### ${t?.title || "Topico"}\n${body}` : "";
+        })
+        .filter(Boolean)
+        .join("\n\n")
+    : "";
+
+  const movementsText = Array.isArray(doc?.movementsMetrics)
+    ? doc.movementsMetrics
+        .filter((m: AnyObj) => Number(m?.value) > 0)
+        .map((m: AnyObj) => `- ${m.label}: ${m.value}`)
+        .join("\n")
+    : "";
+
+  const positivesText = Array.isArray(doc?.positivePoints)
+    ? doc.positivePoints
+        .map((p: unknown) => (typeof p === "string" ? p.trim() : ""))
+        .filter(Boolean)
+        .map((p: string) => `- ${p}`)
+        .join("\n")
+    : "";
+
+  const nps =
+    typeof doc?.clientSatisfactionScore === "number" && doc.clientSatisfactionScore > 0
+      ? `${doc.clientSatisfactionScore}/5 (${["", "Ruim", "Regular", "Bom", "Muito bom", "Excelente"][doc.clientSatisfactionScore] || ""})`
+      : "";
+
+  let ctx = `Cliente/Cartorio: ${meta.clientName || "-"}`;
+  if (meta.ticket) ctx += ` | Chamado/Ticket: ${meta.ticket}`;
+  ctx += `\nSistema: ${proj?.system_type || "-"}${doc?.submodule ? ` (${doc.submodule})` : ""}${doc?.installedVersion ? ` | Versao: ${doc.installedVersion}` : ""}`;
+  ctx += `\nOficial/Tabeliao: ${doc?.clientOficial || "-"} | Contato principal: ${doc?.clientResponsible || "-"}`;
+  ctx += `\nAnalista que conduziu a implantacao (etapa 6): ${analista}`;
+  if (periodo) ctx += `\nPeriodo da implantacao: ${periodo}`;
+  if (doc?.supportTeam) ctx += `\nEquipe de apoio: ${doc.supportTeam}`;
+  ctx += "\n";
+
+  ctx += seg("Etapas do projeto (1 a 6)", buildStagesSection(proj));
+  ctx += seg("Sistemas e modulos instalados", systemsList);
+  ctx += seg("Conversao de dados", lexToText(doc?.conversionSummary));
+  ctx += seg("Situacao da implantacao", situationText);
+  ctx += seg("Acompanhamento diario (relatos por data)", listToText(doc?.dailyLogs));
+  ctx += seg("Movimentacoes pos-virada", [movementsText, lexToText(doc?.movementsNotes)].filter(Boolean).join("\n"));
+  ctx += seg("Pontos positivos", positivesText);
+  ctx += seg("Ganhos operacionais", listToText(doc?.operationalGains));
+  ctx += seg("Pendencias da implantacao", listToText(doc?.pendingItems));
+  ctx += seg("Sugestoes de melhoria", listToText(doc?.improvementSuggestions));
+  ctx += seg("Chamados pendentes no 0800", listToText(doc?.pendingTickets));
+  ctx += seg("Equipe local da serventia", listToText(doc?.localTeam));
+  ctx += seg("Satisfacao do cliente", nps);
+  return ctx.trim();
+}
+
 /**
  * Pipeline de um job de resumo com IA (ja marcado 'processing' pelo claim):
- * le o DTC do projeto -> monta contexto pertinente -> roda o Codex para resumir
- * -> grava o texto em result_text -> done. Lanca em falha; o loop principal
- * marca o job como 'error'.
+ * le o DTC do projeto (project_knowledge_transitions com fallback para custom_fields.dtc)
+ * -> monta contexto pertinente -> roda o Codex para resumir
+ * -> grava o texto em result_text -> done.
  */
 export async function processDtcJob(job: DtcJob): Promise<void> {
   const steps: ProgressStep[] = [];
@@ -316,27 +397,34 @@ export async function processDtcJob(job: DtcJob): Promise<void> {
   pushStep("Lendo os dados da transicao...");
   await flushProgress(true);
 
-  // 1. Ler o projeto (custom_fields.dtc + metadados uteis ao resumo)
-  // Lemos a linha inteira do projeto: alem do DTC (custom_fields.dtc), usamos as
-  // colunas das etapas 1..6 (<prefixo>_status/_responsible/_start_date/.../_observations).
-  const { data: proj, error: projErr } = await supabase
-    .from("projects")
-    .select("*")
-    .eq("id", job.project_id)
-    .single();
+  // 1. Ler o projeto + DTC unificado (project_knowledge_transitions com fallback legado custom_fields.dtc)
+  const [{ data: proj, error: projErr }, { data: transitionRow }] = await Promise.all([
+    supabase
+      .from("projects")
+      .select("*")
+      .eq("id", job.project_id)
+      .single(),
+    supabase
+      .from("project_knowledge_transitions")
+      .select("document_data")
+      .eq("project_id", job.project_id)
+      .maybeSingle(),
+  ]);
   if (projErr || !proj) throw new Error(`Falha ao ler o projeto: ${projErr?.message || "vazio"}`);
 
-  const dtc = (proj.custom_fields as AnyObj)?.dtc;
-  if (!dtc) throw new Error("Este projeto ainda nao possui dados de transicao (DTC) preenchidos.");
+  const unifiedDoc = transitionRow?.document_data as AnyObj | undefined;
+  const legacyDtc = (proj.custom_fields as AnyObj)?.dtc;
+  if (!unifiedDoc && !legacyDtc) {
+    throw new Error("Este projeto ainda nao possui dados de transicao (DTC) preenchidos.");
+  }
 
-  const context = buildContext(
-    dtc,
-    {
-      clientName: (proj.client_name as string) || "",
-      ticket: (proj.ticket_number as string) || undefined,
-    },
-    proj
-  );
+  const meta: ProjectMeta = {
+    clientName: (proj.client_name as string) || "",
+    ticket: (proj.ticket_number as string) || undefined,
+  };
+  const context = unifiedDoc
+    ? buildUnifiedContext(unifiedDoc, meta, proj)
+    : buildContext(legacyDtc, meta, proj);
   if (context.replace(/[^a-zA-Z0-9]/g, "").length < 40) {
     throw new Error("Nao ha informacoes suficientes preenchidas para gerar um resumo.");
   }

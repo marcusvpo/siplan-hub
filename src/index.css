@@ -138,6 +138,44 @@
     --sidebar-border: 214.3 31.8% 91.4%;
     --sidebar-ring: 346 84% 45%;
 
+    /* Sidebar v2 Dual-Rail Tokens (Light) */
+    --nav-rail-bg: #f1f5f9;
+    --nav-rail-border: #e2e8f0;
+    --nav-rail-icon: #64748b;
+    --nav-rail-hover-bg: #e2e8f0;
+    --nav-rail-hover-icon: #0f172a;
+    --nav-rail-active-bg: #ffffff;
+    --nav-rail-active-shadow: 0 1px 3px rgba(15, 23, 42, 0.1);
+    --nav-panel-bg: #f8fafc;
+    --nav-panel-border: #e2e8f0;
+    --nav-panel-hover: #eef2f6;
+    --nav-panel-divider: #e2e8f0;
+    --nav-cat-text: #64748b;
+    --nav-menu-text: #0f172a;
+    --nav-sub-text: #475569;
+    --nav-sub-icon: #94a3b8;
+    --nav-tree-line: #cbd5e1;
+    --nav-active-bg: #ffffff;
+    --nav-active-border: rgba(211, 18, 63, 0.28);
+    --nav-active-text: #9f1239;
+    --nav-active-icon: #d3123f;
+    --nav-active-bar: #d3123f;
+    --nav-active-shadow: 0 1px 3px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.04);
+    --nav-accent-crimson: #d3123f;
+    --nav-tint-crimson: rgba(211, 18, 63, 0.11);
+    --nav-accent-blue: #2563eb;
+    --nav-tint-blue: rgba(37, 99, 235, 0.11);
+    --nav-accent-amber: #d97706;
+    --nav-tint-amber: rgba(217, 119, 6, 0.12);
+    --nav-accent-emerald: #059669;
+    --nav-tint-emerald: rgba(5, 150, 105, 0.12);
+    --nav-accent-indigo: #4f46e5;
+    --nav-tint-indigo: rgba(79, 70, 229, 0.11);
+    --nav-accent-violet: #7c3aed;
+    --nav-tint-violet: rgba(124, 58, 237, 0.11);
+    --nav-accent-slate: #475569;
+    --nav-tint-slate: rgba(71, 85, 105, 0.12);
+
     /* Charts */
     --chart-1: 346 84% 45%;
     --chart-2: 173 58% 39%;
@@ -201,6 +239,44 @@
     --sidebar-accent-foreground: 0 0% 98%;
     --sidebar-border: 0 0% 14%;
     --sidebar-ring: 346 84% 55%;
+
+    /* Sidebar v2 Dual-Rail Tokens (Dark) */
+    --nav-rail-bg: #09090b;
+    --nav-rail-border: #1a1a20;
+    --nav-rail-icon: #71717a;
+    --nav-rail-hover-bg: rgba(255, 255, 255, 0.07);
+    --nav-rail-hover-icon: #f4f4f5;
+    --nav-rail-active-bg: rgba(255, 255, 255, 0.09);
+    --nav-rail-active-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+    --nav-panel-bg: #0f0f12;
+    --nav-panel-border: #1e1e24;
+    --nav-panel-hover: rgba(255, 255, 255, 0.055);
+    --nav-panel-divider: rgba(255, 255, 255, 0.07);
+    --nav-cat-text: #71717a;
+    --nav-menu-text: #f4f4f5;
+    --nav-sub-text: #a1a1aa;
+    --nav-sub-icon: #71717a;
+    --nav-tree-line: #27272e;
+    --nav-active-bg: rgba(211, 18, 63, 0.15);
+    --nav-active-border: rgba(237, 44, 89, 0.36);
+    --nav-active-text: #ffffff;
+    --nav-active-icon: #fb7185;
+    --nav-active-bar: #ed2c59;
+    --nav-active-shadow: 0 1px 6px rgba(0, 0, 0, 0.35);
+    --nav-accent-crimson: #fb7185;
+    --nav-tint-crimson: rgba(244, 63, 94, 0.15);
+    --nav-accent-blue: #60a5fa;
+    --nav-tint-blue: rgba(59, 130, 246, 0.16);
+    --nav-accent-amber: #fbbf24;
+    --nav-tint-amber: rgba(245, 158, 11, 0.15);
+    --nav-accent-emerald: #34d399;
+    --nav-tint-emerald: rgba(16, 185, 129, 0.15);
+    --nav-accent-indigo: #818cf8;
+    --nav-tint-indigo: rgba(99, 102, 241, 0.16);
+    --nav-accent-violet: #a78bfa;
+    --nav-tint-violet: rgba(139, 92, 246, 0.16);
+    --nav-accent-slate: #cbd5e1;
+    --nav-tint-slate: rgba(148, 163, 184, 0.15);
 
     --chart-1: 346 84% 55%;
     --chart-2: 173 58% 39%;
@@ -352,6 +428,56 @@
   .animate-gradient-slow {
     background-size: 200% 200%;
     animation: gradient-flow 15s ease infinite;
+  }
+
+  /* Sidebar v2 smooth accordion, tree lines & panel enter */
+  @keyframes nav-panel-enter {
+    from {
+      opacity: 0;
+      transform: translateY(5px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  .nav-panel-enter {
+    animation: nav-panel-enter 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .nav-accordion-body {
+    display: grid;
+    grid-template-rows: 1fr;
+    opacity: 1;
+    transition: grid-template-rows 210ms cubic-bezier(0.22, 1, 0.36, 1), opacity 170ms ease;
+  }
+
+  .nav-accordion-body[data-open="false"] {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+
+  .nav-tree-sub::after {
+    content: "";
+    position: absolute;
+    left: -10px;
+    top: 50%;
+    width: 8px;
+    height: 1.5px;
+    background: var(--nav-tree-line);
+  }
+
+  .nav-tree-sub[data-active="true"]::after {
+    background: var(--nav-active-bar);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .nav-panel-enter,
+    .nav-accordion-body {
+      animation: none !important;
+      transition: none !important;
+    }
   }
 
   /* Custom Scrollbar Utilities */

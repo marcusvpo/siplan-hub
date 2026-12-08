@@ -11,7 +11,9 @@ export const useTeamMembers = () => {
       // FETCH members from profiles table instead of team_members
       const { data, error } = await supabase
         .from("profiles")
-        .select("id, full_name, email, role, team, created_at")
+        .select("id, full_name, email, role, team, is_active, created_at")
+        .neq("is_active", false)
+        .neq("role", "Sem acesso")
         .order("full_name");
 
       if (error) throw error;

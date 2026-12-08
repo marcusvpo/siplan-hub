@@ -1,4 +1,7 @@
 import { useAuth } from "@/hooks/useAuth";
+import { usePermissions } from "@/hooks/usePermissions";
+import { useTeams } from "@/hooks/useTeams";
+import { useMyOperationalProfile } from "@/hooks/useOperationalMapping";
 import { motion, AnimatePresence } from "framer-motion";
 import { createPortal } from "react-dom";
 import {
@@ -11,9 +14,11 @@ import {
   KeyRound,
   Loader2,
   Sparkles,
+  Crown,
+  Layers,
 } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
@@ -21,6 +26,11 @@ import {
   getImplantadorSpecialties,
   SYSTEM_BADGE_STYLES,
 } from "@/constants/implantadorSpecialties";
+import {
+  OperationalRoleBadge,
+  OperationalSystemBadge,
+  OperationalTeamBadge,
+} from "@/components/Operational/OperationalBadges";
 import {
   Dialog,
   DialogContent,
@@ -38,8 +48,24 @@ interface UserProfileDrawerProps {
   onClose: () => void;
 }
 
+const FALLBACK_TEAM_LABELS: Record<string, string> = {
+  conversion: "Conversão",
+  implementation: "Implantação BKO",
+  implementer: "Implantador",
+  commercial: "Comercial",
+  sd: "Service Desk",
+  management: "Diretoria",
+  infra: "Infraestrutura",
+  "cx-cs": "CX/CS",
+  "produtos-desenvolvimento": "PO/Dev",
+  EPP: "EPP",
+};
+
 export function UserProfileDrawer({ isOpen, onClose }: UserProfileDrawerProps) {
-  const { user, team, role } = useAuth();
+  const { user, fullName, team, teams, role } = useAuth();
+  const { hasPermission, canManageUsers } = usePermissions();
+  const { teams: teamsCatalog = [] } = useTeams();
+  const { data: opProfile } = useMyOperationalProfile();
   const location = useLocation();
   const navigate = useNavigate();
   const { toast } = useToast();
@@ -88,32 +114,54 @@ export function UserProfileDrawer({ isOpen, onClose }: UserProfileDrawerProps) {
     }
   };
 
-  // Get user name from metadata
   const userName =
-    user?.user_metadata?.full_name || user?.email?.split("@")[0] || "Usuário";
+    fullName?.trim() ||
+    (user?.user_metadata?.full_name as string | undefined) ||
+    user?.email?.split("@")[0] ||
+    "Usuário";
   const userEmail = user?.email || "—";
-  const implantadorSpecs = getImplantadorSpecialties(userName);
 
-  // Team labels mapping
-  const teamLabels: Record<string, string> = {
-    conversion: "Conversão",
-    implementation: "Implantação",
-    implementer: "Implantador",
-    commercial: "Comercial",
-    sd: "Service Desk",
-    management: "Gestão",
-    infra: "Infraestrutura",
-  };
+  const teamLabelMap = useMemo(() => {
+    const map = new Map<string, string>(Object.entries(FALLBACK_TEAM_LABELS));
+    for (const item of teamsCatalog) {
+      map.set(item.value, item.label);
+    }
+    return map;
+  }, [teamsCatalog]);
 
-  // Get initials for avatar
+  const resolvedTeams = useMemo(() => {
+    if (opProfile?.teams && opProfile.teams.length > 0) return opProfile.teams;
+    if (teams && teams.length > 0) return teams;
+    return team ? [team] : [];
+  }, [opProfile?.teams, teams, team]);
+
+  const operationalRoles = opProfile?.roles ?? [];
+  const orionSystems = opProfile?.orionSystems ?? [];
+  const legacySystems = opProfile?.legacySystems ?? [];
+  const hasMappedSystems = orionSystems.length > 0 || legacySystems.length > 0;
+  const fallbackImplantadorSpecs =
+    !hasMappedSystems && !opProfile?.mappingCompleted
+      ? getImplantadorSpecialties(userName)
+      : [];
+
   const initials = userName
     .split(" ")
+    .filter(Boolean)
     .map((n: string) => n[0])
     .slice(0, 2)
     .join("")
     .toUpperCase();
 
   const isAdminRoute = location.pathname.startsWith("/admin");
+  const canOpenAdmin =
+    role === "admin" || hasPermission("admin_panel", "view") || canManageUsers;
+
+  const formattedRbacRole =
+    role === "admin"
+      ? "Administrador"
+      : role === "user"
+        ? "Usuário Padrão"
+        : role || "Não definido";
 
   const handleToggleAdmin = () => {
     onClose();
@@ -128,7 +176,6 @@ export function UserProfileDrawer({ isOpen, onClose }: UserProfileDrawerProps) {
     <AnimatePresence>
       {isOpen && (
         <>
-          {/* Backdrop em tela cheia com alta sobreposição */}
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -138,7 +185,6 @@ export function UserProfileDrawer({ isOpen, onClose }: UserProfileDrawerProps) {
             onClick={onClose}
           />
 
-          {/* Drawer posicionado de forma absoluta no viewport */}
           <motion.div
             initial={{ opacity: 0, scale: 0.9, y: 20 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -148,10 +194,10 @@ export function UserProfileDrawer({ isOpen, onClose }: UserProfileDrawerProps) {
               stiffness: 400,
               damping: 30,
             }}
-            className="fixed bottom-[max(5rem,calc(env(safe-area-inset-bottom)+4rem))] left-3 right-3 z-[100] w-auto max-w-80 overflow-hidden rounded-2xl border border-border bg-popover text-popover-foreground shadow-2xl sm:left-4 sm:right-auto sm:w-80"
+            className="fixed bottom-[max(5rem,calc(env(safe-area-inset-bottom)+4rem))] left-3 right-3 z-[100] w-auto max-w-sm max-h-[82dvh] flex flex-col overflow-hidden rounded-2xl border border-border bg-popover text-popover-foreground shadow-2xl sm:left-4 sm:right-auto sm:w-[340px]"
           >
             {/* Header */}
-            <div className="relative border-b border-border bg-gradient-to-r from-primary/10 via-rose-500/10 to-orange-500/10 px-5 py-4">
+            <div className="relative shrink-0 border-b border-border bg-gradient-to-r from-primary/10 via-rose-500/10 to-orange-500/10 px-5 py-4">
               <button
                 onClick={onClose}
                 className="absolute right-3 top-3 rounded-full p-1.5 transition-colors hover:bg-muted"
@@ -159,74 +205,115 @@ export function UserProfileDrawer({ isOpen, onClose }: UserProfileDrawerProps) {
               >
                 <X className="h-4 w-4 text-muted-foreground" />
               </button>
-              <div className="flex items-center gap-4">
-                <div className="w-14 h-14 rounded-full bg-gradient-to-br from-primary to-rose-500 flex items-center justify-center text-white text-xl font-bold shadow-lg">
+              <div className="flex items-center gap-3.5 pr-6">
+                <div className="w-12 h-12 rounded-full bg-gradient-to-br from-primary to-rose-500 flex items-center justify-center text-white text-lg font-bold shadow-lg shrink-0">
                   {initials || "?"}
                 </div>
                 <div className="flex-1 min-w-0">
-                  <h3 className="truncate text-lg font-bold text-foreground">
+                  <h3 className="truncate text-base font-bold text-foreground">
                     {userName}
                   </h3>
                   <p className="truncate text-xs text-muted-foreground">
-                    Conectado
+                    {formattedRbacRole}
                   </p>
                 </div>
               </div>
             </div>
 
-            {/* Content */}
-            <div className="p-5 space-y-4">
-              {/* Email */}
+            {/* Scrollable Content */}
+            <div className="p-4 space-y-3.5 overflow-y-auto">
+              {/* E-mail */}
               <div className="flex items-start gap-3">
-                <div className="w-9 h-9 rounded-full bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center flex-shrink-0">
+                <div className="w-8 h-8 rounded-full bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center shrink-0">
                   <Mail className="w-4 h-4 text-blue-600 dark:text-blue-400" />
                 </div>
                 <div className="flex-1 min-w-0">
                   <span className="block text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
                     E-mail
                   </span>
-                  <span className="block truncate text-sm text-foreground">
+                  <span className="block truncate text-xs font-mono text-foreground">
                     {userEmail}
                   </span>
                 </div>
               </div>
 
-              {/* Team */}
+              {/* Equipes (Multi-equipes) */}
               <div className="flex items-start gap-3">
-                <div className="w-9 h-9 rounded-full bg-purple-100 dark:bg-purple-900/30 flex items-center justify-center flex-shrink-0">
+                <div className="w-8 h-8 rounded-full bg-purple-100 dark:bg-purple-900/30 flex items-center justify-center shrink-0">
                   <Users className="w-4 h-4 text-purple-600 dark:text-purple-400" />
                 </div>
                 <div className="flex-1 min-w-0">
                   <span className="block text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                    Equipe
+                    {resolvedTeams.length > 1 ? "Equipes de Atuação" : "Equipe"}
                   </span>
-                  <span className="text-sm font-medium text-foreground">
-                    {team ? teamLabels[team] || team : "Não definida"}
-                  </span>
+                  {resolvedTeams.length > 0 ? (
+                    <div className="flex flex-wrap gap-1 mt-1">
+                      {resolvedTeams.map((t, idx) => (
+                        <OperationalTeamBadge
+                          key={t}
+                          label={teamLabelMap.get(t) || t}
+                          isPrimary={idx === 0}
+                          size="xs"
+                        />
+                      ))}
+                    </div>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">Não definida</span>
+                  )}
                 </div>
               </div>
 
-              {/* Role */}
-              {role && (
+              {/* Papéis Operacionais & Liderança */}
+              {operationalRoles.length > 0 && (
                 <div className="flex items-start gap-3">
-                  <div className="w-9 h-9 rounded-full bg-emerald-100 dark:bg-emerald-900/30 flex items-center justify-center flex-shrink-0">
-                    <User className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                  <div className="w-8 h-8 rounded-full bg-amber-100 dark:bg-amber-900/30 flex items-center justify-center shrink-0">
+                    <Crown className="w-4 h-4 text-amber-600 dark:text-amber-400" />
                   </div>
                   <div className="flex-1 min-w-0">
                     <span className="block text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                      Cargo
+                      Papéis & Atuação
                     </span>
-                    <span className="text-sm capitalize text-foreground">
-                      {role === "admin" ? "Administrador" : "Usuário"}
-                    </span>
+                    <div className="flex flex-wrap gap-1 mt-1">
+                      {operationalRoles.map((opRole) => (
+                        <OperationalRoleBadge key={opRole.id} role={opRole} size="xs" />
+                      ))}
+                    </div>
                   </div>
                 </div>
               )}
 
-              {/* Especialidade (Exclusivo para Implantadores) */}
-              {implantadorSpecs.length > 0 && (
+              {/* Sistemas Orion & Legados */}
+              {hasMappedSystems && (
                 <div className="flex items-start gap-3">
-                  <div className="w-9 h-9 rounded-full bg-rose-100 dark:bg-rose-900/30 flex items-center justify-center flex-shrink-0">
+                  <div className="w-8 h-8 rounded-full bg-rose-100 dark:bg-rose-900/30 flex items-center justify-center shrink-0">
+                    <Layers className="w-4 h-4 text-rose-600 dark:text-rose-400" />
+                  </div>
+                  <div className="flex-1 min-w-0 space-y-1.5">
+                    <span className="block text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      Sistemas Atendidos
+                    </span>
+                    {orionSystems.length > 0 && (
+                      <div className="flex flex-wrap gap-1">
+                        {orionSystems.map((sys) => (
+                          <OperationalSystemBadge key={sys.id} system={sys} size="xs" />
+                        ))}
+                      </div>
+                    )}
+                    {legacySystems.length > 0 && (
+                      <div className="flex flex-wrap gap-1">
+                        {legacySystems.map((sys) => (
+                          <OperationalSystemBadge key={sys.id} system={sys} size="xs" />
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Fallback de Especialidade para Implantadores ainda pendentes de mapeamento */}
+              {fallbackImplantadorSpecs.length > 0 && (
+                <div className="flex items-start gap-3">
+                  <div className="w-8 h-8 rounded-full bg-rose-100 dark:bg-rose-900/30 flex items-center justify-center shrink-0">
                     <Sparkles className="w-4 h-4 text-rose-600 dark:text-rose-400" />
                   </div>
                   <div className="flex-1 min-w-0">
@@ -234,7 +321,7 @@ export function UserProfileDrawer({ isOpen, onClose }: UserProfileDrawerProps) {
                       Especialidade
                     </span>
                     <div className="flex flex-wrap gap-1.5 mt-1">
-                      {implantadorSpecs.map((spec) => {
+                      {fallbackImplantadorSpecs.map((spec) => {
                         const style = SYSTEM_BADGE_STYLES[spec] || {
                           badgeClass: "bg-primary/10 text-primary border-primary/20",
                           dotColor: "bg-primary",
@@ -244,7 +331,7 @@ export function UserProfileDrawer({ isOpen, onClose }: UserProfileDrawerProps) {
                             key={spec}
                             className={cn(
                               "inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-xs font-semibold border shadow-2xs",
-                              style.badgeClass
+                              style.badgeClass,
                             )}
                           >
                             <span className={cn("h-1.5 w-1.5 rounded-full shrink-0", style.dotColor)} />
@@ -257,40 +344,58 @@ export function UserProfileDrawer({ isOpen, onClose }: UserProfileDrawerProps) {
                 </div>
               )}
 
-              {/* Admin Toggle Button */}
-              {role === "admin" && (
-                <button
-                  onClick={handleToggleAdmin}
-                  className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl border border-transparent bg-foreground px-4 py-2.5 text-sm font-medium text-background shadow-sm transition-colors hover:bg-foreground/90"
-                >
-                  {isAdminRoute ? (
-                    <>
-                      <LayoutDashboard className="w-4 h-4" />
-                      Acessar Sistema
-                    </>
-                  ) : (
-                    <>
-                      <Shield className="w-4 h-4" />
-                      Painel de Administração
-                    </>
-                  )}
-                </button>
+              {/* Perfil de Acesso */}
+              {role && (
+                <div className="flex items-start gap-3">
+                  <div className="w-8 h-8 rounded-full bg-emerald-100 dark:bg-emerald-900/30 flex items-center justify-center shrink-0">
+                    <User className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <span className="block text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      Perfil de Acesso (RBAC)
+                    </span>
+                    <span className="text-xs font-medium text-foreground">
+                      {formattedRbacRole}
+                    </span>
+                  </div>
+                </div>
               )}
 
-              {/* Change Password Button */}
-              <button
-                onClick={() => setPasswordDialogOpen(true)}
-                className="flex w-full items-center justify-center gap-2 rounded-xl border border-border bg-muted px-4 py-2.5 text-sm font-medium text-foreground shadow-sm transition-colors hover:bg-accent"
-              >
-                <KeyRound className="w-4 h-4" />
-                Alterar minha senha
-              </button>
+              {/* Ações */}
+              <div className="pt-1 space-y-2">
+                {canOpenAdmin && (
+                  <button
+                    onClick={handleToggleAdmin}
+                    className="flex w-full items-center justify-center gap-2 rounded-xl border border-transparent bg-foreground px-4 py-2.5 text-xs font-semibold text-background shadow-sm transition-colors hover:bg-foreground/90"
+                  >
+                    {isAdminRoute ? (
+                      <>
+                        <LayoutDashboard className="w-4 h-4" />
+                        Acessar Sistema
+                      </>
+                    ) : (
+                      <>
+                        <Shield className="w-4 h-4" />
+                        Painel de Administração
+                      </>
+                    )}
+                  </button>
+                )}
+
+                <button
+                  onClick={() => setPasswordDialogOpen(true)}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-border bg-muted px-4 py-2.5 text-xs font-medium text-foreground shadow-sm transition-colors hover:bg-accent"
+                >
+                  <KeyRound className="w-4 h-4" />
+                  Alterar minha senha
+                </button>
+              </div>
             </div>
 
             {/* Footer */}
-            <div className="border-t border-border bg-muted/40 px-5 py-3">
+            <div className="shrink-0 border-t border-border bg-muted/40 px-5 py-2.5">
               <p className="text-center text-[10px] text-muted-foreground">
-                Você está autenticado no sistema
+                Você está autenticado no Siplan HUB
               </p>
             </div>
           </motion.div>
@@ -305,7 +410,6 @@ export function UserProfileDrawer({ isOpen, onClose }: UserProfileDrawerProps) {
         ? createPortal(drawerContent, document.body)
         : drawerContent}
 
-      {/* Change Password Dialog */}
       <Dialog open={passwordDialogOpen} onOpenChange={setPasswordDialogOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>

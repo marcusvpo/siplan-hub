@@ -354,6 +354,7 @@ export function StepsTab({
               <StageCard
                 id="infra"
                 projectId={project.id}
+                systemType={project.systemType}
                 requestedBy={currentUserName}
                 label="1. Análise de Infraestrutura"
                 icon={Server}
@@ -397,6 +398,7 @@ export function StepsTab({
               <StageCard
                 id="adherence"
                 projectId={project.id}
+                systemType={project.systemType}
                 requestedBy={currentUserName}
                 label="2. Análise de Aderência"
                 icon={CheckCircle2}
@@ -425,6 +427,7 @@ export function StepsTab({
               <StageCard
                 id="conversion"
                 projectId={project.id}
+                systemType={project.systemType}
                 requestedBy={currentUserName}
                 label="3. Conversão de Dados"
                 icon={RefreshCw}
@@ -445,7 +448,7 @@ export function StepsTab({
                 dispatchedAt={stagesData.conversion.conversionDispatchedAt ?? project.conversionDispatchedAt}
                 dispatchedBy={stagesData.conversion.conversionDispatchedBy ?? project.conversionDispatchedBy}
               >
-                <ConversionStageForm stage={stagesData.conversion} canEditProjects={canEditProjects} isInConversionQueue={isInConversionQueue} sendingToConversion={sendingToConversion} queueLoading={queueLoading} conversionItem={conversionItem} projectId={project.id} onUpdate={(u) => updateStage("conversion", u)} onSendToConversion={handleSendToConversion} onRemoveFromQueue={removeFromQueue} />
+                <ConversionStageForm stage={stagesData.conversion} canEditProjects={canEditProjects} isInConversionQueue={isInConversionQueue} sendingToConversion={sendingToConversion} queueLoading={queueLoading} conversionItem={conversionItem} projectId={project.id} systemType={project.systemType} onUpdate={(u) => updateStage("conversion", u)} onSendToConversion={handleSendToConversion} onRemoveFromQueue={removeFromQueue} />
               </StageCard>
             </div>
 
@@ -453,6 +456,7 @@ export function StepsTab({
               <StageCard
                 id="environment"
               projectId={project.id}
+              systemType={project.systemType}
               requestedBy={currentUserName}
               label="4. Preparação de Ambiente"
                 icon={Database}
@@ -623,7 +627,7 @@ export function StepsTab({
             }}
             canEditProjects={canEditProjects}
           >
-            <ImplementationStageForm stage={stagesData.implementation} canEditProjects={canEditProjects} onUpdatePhase={updatePhase} />
+            <ImplementationStageForm stage={stagesData.implementation} canEditProjects={canEditProjects} systemType={project.systemType} onUpdatePhase={updatePhase} />
           </StageCard>
         </div>
 
@@ -631,6 +635,7 @@ export function StepsTab({
           <div data-stage-id="post">
             <StageCard
               id="post"
+              systemType={project.systemType}
             label={`${isOrionTN ? "7" : "6"}. Pós-Implantação`}
             icon={Power}
             status={stagesData.post.status}

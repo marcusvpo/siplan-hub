@@ -36,6 +36,7 @@ interface ConversionStageFormProps {
   queueLoading?: boolean;
   conversionItem: ConversionQueueItem | undefined;
   projectId: string;
+  systemType?: string;
   onUpdate: (updates: Partial<ConversionStageV2>) => void;
   onSendToConversion: (priority: number) => void;
   onRemoveFromQueue: (itemId: string, projectId: string) => Promise<boolean>;
@@ -49,6 +50,7 @@ export function ConversionStageForm({
   queueLoading = false,
   conversionItem,
   projectId,
+  systemType,
   onUpdate,
   onSendToConversion,
   onRemoveFromQueue,
@@ -270,6 +272,7 @@ export function ConversionStageForm({
           onChange={(v) =>
             onUpdate({ homologationResponsible: v })
           }
+          stageContext={{ role: "homologation", systemType }}
           className="h-9 border border-input bg-background text-foreground hover:bg-neutral-50/50 dark:hover:bg-neutral-900/50 focus-visible:ring-1 focus-visible:ring-ring text-xs"
         />
       </div>

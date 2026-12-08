@@ -268,3 +268,62 @@ export function useCopilot() {
     },
   };
 }
+
+export interface OperationalWeeklyBriefing {
+  user_name: string;
+  role_slugs: string[];
+  role_labels: string[];
+  system_names: string[];
+  orion_systems: string[];
+  is_global_scope: boolean;
+  active_projects_count: number;
+  blocked_projects_count: number;
+  stage_focus: {
+    infra_in_progress?: number;
+    adherence_in_progress?: number;
+    conversion_in_progress?: number;
+    environment_in_progress?: number;
+    implementation_in_progress?: number;
+    post_in_progress?: number;
+  };
+  upcoming_golives: Array<{
+    id: string;
+    client_name: string;
+    system_type: string;
+    phase1_start: string;
+    phase1_end: string | null;
+    responsible: string;
+  }>;
+  active_post_projects: Array<{
+    id: string;
+    client_name: string;
+    system_type: string;
+    post_start: string | null;
+    post_end: string | null;
+    post_responsible: string;
+  }>;
+  upcoming_vacations: Array<{
+    id: string;
+    collaborator_name: string;
+    role_label: string | null;
+    start_date: string;
+    end_date: string;
+    is_active_now: boolean;
+  }>;
+  generated_at: string;
+}
+
+export function useMyOperationalBriefing() {
+  const { user } = useAuth();
+  return useQuery<OperationalWeeklyBriefing | null>({
+    queryKey: ["myOperationalBriefing", user?.id],
+    enabled: Boolean(user?.id),
+    staleTime: 5 * 60_000,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("get_my_operational_briefing");
+      if (error) throw error;
+      if (!data || (data as Record<string, unknown>).error) return null;
+      return data as OperationalWeeklyBriefing;
+    },
+  });
+}

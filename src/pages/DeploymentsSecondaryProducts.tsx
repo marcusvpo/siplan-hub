@@ -17,6 +17,8 @@ import {
 } from "@/lib/secondary-products";
 import { EllevoTicketLink } from "@/components/EllevoTicketLink";
 import { usePermissions } from "@/hooks/usePermissions";
+import { useOperationalCollaborators } from "@/hooks/useOperationalMapping";
+import { filterStageResponsibleCollaborators } from "@/utils/operational-stage-helpers";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -65,6 +67,15 @@ export default function DeploymentsSecondaryProducts() {
   const { data: tickets = [], isLoading, error } = useAllSecondaryTickets();
   const { data: catalog = [] } = useSecondaryProductCatalog();
   const { requestSync0800Now } = useSecondaryTicketMutations();
+  const { data: operationalCollaborators = [] } = useOperationalCollaborators();
+
+  const getSuggestedRemoteSdNames = (systemType?: string) => {
+    const { recommended } = filterStageResponsibleCollaborators(operationalCollaborators, {
+      role: "secondary_sd",
+      systemType,
+    });
+    return recommended.slice(0, 3).map((r) => r.name);
+  };
 
   const [quickFilter, setQuickFilter] = useState<QuickFilterKey>("all");
   const [searchQuery, setSearchQuery] = useState("");
@@ -543,6 +554,15 @@ export default function DeploymentsSecondaryProducts() {
                             <p className="truncate text-[11px] text-muted-foreground" title={effectiveResp}>
                               Resp: <span className="font-medium text-foreground/85">{effectiveResp}</span>
                             </p>
+                            {ticket.hub_status === "handed_to_sd" && !ticket.responsible && (() => {
+                              const suggested = getSuggestedRemoteSdNames(primaryProject?.systemType);
+                              if (suggested.length === 0) return null;
+                              return (
+                                <p className="truncate text-[10px] text-violet-600 dark:text-violet-400" title={`Sugestão Fila Remota SD: ${suggested.join(", ")}`}>
+                                  Sugeridos SD: {suggested.join(", ")}
+                                </p>
+                              );
+                            })()}
                           </div>
                         </td>
 

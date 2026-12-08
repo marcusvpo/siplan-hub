@@ -1,0 +1,3233 @@
+<!doctype html>
+<html lang="pt-BR" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Siplan HUB — Protótipo v2 da Nova Sidebar</title>
+  <style>
+    /* ==========================================================================
+       SIPLAN HUB — DESIGN SYSTEM TOKENS v2 (Hierarquia de 4 Níveis)
+       ========================================================================== */
+    :root {
+      --background: 0 0% 100%;
+      --foreground: 222 47% 11%;
+      --card: 0 0% 100%;
+      --card-foreground: 222 47% 11%;
+      --popover: 0 0% 100%;
+      --popover-foreground: 222 47% 11%;
+      --primary: 346 84% 45%;
+      --primary-foreground: 0 0% 100%;
+      --secondary: 210 40% 96.1%;
+      --muted: 210 40% 96.1%;
+      --muted-foreground: 215 16% 47%;
+      --accent: 210 40% 96.1%;
+      --destructive: 0 84.2% 60.2%;
+      --border: 214.3 31.8% 90%;
+      --ring: 346 84% 45%;
+
+      /* Sidebar Surfaces (Light Clean) */
+      --sidebar-bg: #f8fafc;
+      --sidebar-border: #e2e8f0;
+      --sidebar-hover: #eef2f6;
+      --sidebar-divider: #e2e8f0;
+
+      /* 4-Tier Typography & Icon Contrast (Light) */
+      --cat-text: #64748b;        /* Tier 2: Category headers (muted) */
+      --menu-text: #0f172a;       /* Tier 3: Parent menus / primary items (deep slate) */
+      --sub-text: #475569;        /* Tier 4: Submenu items (clearly softer) */
+      --sub-icon: #94a3b8;        /* Tier 4: Submenu bare icons */
+
+      /* Active Route Pill (Light) */
+      --active-bg: #ffffff;
+      --active-border: rgba(211, 18, 63, 0.28);
+      --active-text: #9f1239;
+      --active-icon: #d3123f;
+      --active-bar: #d3123f;
+      --active-shadow: 0 1px 3px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.04);
+
+      /* Rail Surfaces (Light Clean) */
+      --rail-bg: #f1f5f9;
+      --rail-border: #e2e8f0;
+      --rail-icon: #64748b;
+      --rail-hover-bg: #e2e8f0;
+      --rail-hover-icon: #0f172a;
+      --rail-active-bg: #ffffff;
+      --rail-active-shadow: 0 1px 3px rgba(15, 23, 42, 0.1);
+
+      --canvas-bg: #f8fafc;
+      --tree-line: #cbd5e1;
+      --shadow-layered: 0 12px 32px -6px rgba(15, 23, 42, 0.16), 0 4px 12px -4px rgba(15, 23, 42, 0.08);
+
+      /* Orion System Canonical Dots */
+      --orion-tn: #d3123f;
+      --orion-pro: #2563eb;
+      --orion-reg: #059669;
+      --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+
+      /* Semantic Domain Accent Palette (Light) */
+      --accent-crimson: #d3123f; --tint-crimson: rgba(211, 18, 63, 0.11);
+      --accent-blue: #2563eb;    --tint-blue: rgba(37, 99, 235, 0.11);
+      --accent-amber: #d97706;   --tint-amber: rgba(217, 119, 6, 0.12);
+      --accent-emerald: #059669; --tint-emerald: rgba(5, 150, 105, 0.12);
+      --accent-indigo: #4f46e5;  --tint-indigo: rgba(79, 70, 229, 0.11);
+      --accent-violet: #7c3aed;  --tint-violet: rgba(124, 58, 237, 0.11);
+      --accent-slate: #475569;   --tint-slate: rgba(71, 85, 105, 0.12);
+    }
+
+    html.dark {
+      --background: 0 0% 4%;
+      --foreground: 0 0% 98%;
+      --card: 0 0% 7%;
+      --card-foreground: 0 0% 98%;
+      --popover: 0 0% 8.5%;
+      --popover-foreground: 0 0% 98%;
+      --primary: 346 84% 55%;
+      --primary-foreground: 0 0% 100%;
+      --secondary: 0 0% 13%;
+      --muted: 0 0% 13%;
+      --muted-foreground: 0 0% 60%;
+      --accent: 0 0% 14%;
+      --border: 0 0% 15%;
+      --ring: 346 84% 55%;
+
+      /* Sidebar Surfaces (Dark HUB) */
+      --sidebar-bg: #0f0f12;
+      --sidebar-border: #1e1e24;
+      --sidebar-hover: rgba(255, 255, 255, 0.055);
+      --sidebar-divider: rgba(255, 255, 255, 0.07);
+
+      /* 4-Tier Typography & Icon Contrast (Dark — deliberately separated!) */
+      --cat-text: #71717a;        /* Tier 2: Muted zinc-500 */
+      --menu-text: #f4f4f5;       /* Tier 3: Crisp zinc-100 */
+      --sub-text: #a1a1aa;        /* Tier 4: Clearly softer zinc-400 */
+      --sub-icon: #71717a;        /* Tier 4: Discreet zinc-500 */
+
+      /* Active Route Pill (Dark) */
+      --active-bg: rgba(211, 18, 63, 0.15);
+      --active-border: rgba(237, 44, 89, 0.36);
+      --active-text: #ffffff;
+      --active-icon: #fb7185;
+      --active-bar: #ed2c59;
+      --active-shadow: 0 1px 6px rgba(0, 0, 0, 0.35);
+
+      /* Rail Surfaces (Dark HUB) */
+      --rail-bg: #09090b;
+      --rail-border: #1a1a20;
+      --rail-icon: #71717a;
+      --rail-hover-bg: rgba(255, 255, 255, 0.07);
+      --rail-hover-icon: #f4f4f5;
+      --rail-active-bg: rgba(255, 255, 255, 0.09);
+      --rail-active-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+
+      --canvas-bg: #0a0a0c;
+      --tree-line: #27272e;
+      --shadow-layered: 0 16px 40px -8px rgba(0, 0, 0, 0.72), 0 4px 12px -4px rgba(0, 0, 0, 0.5);
+
+      /* Semantic Domain Accent Palette (Dark — higher luminance) */
+      --accent-crimson: #fb7185; --tint-crimson: rgba(244, 63, 94, 0.15);
+      --accent-blue: #60a5fa;    --tint-blue: rgba(59, 130, 246, 0.16);
+      --accent-amber: #fbbf24;   --tint-amber: rgba(245, 158, 11, 0.15);
+      --accent-emerald: #34d399; --tint-emerald: rgba(16, 185, 129, 0.15);
+      --accent-indigo: #818cf8;  --tint-indigo: rgba(99, 102, 241, 0.16);
+      --accent-violet: #a78bfa;  --tint-violet: rgba(139, 92, 246, 0.16);
+      --accent-slate: #cbd5e1;   --tint-slate: rgba(148, 163, 184, 0.15);
+    }
+
+    /* Contrast Rail Theme (Refined Obsidian Rail #111114 + Crisp Light Panel) */
+    html.rail-contrast {
+      --rail-bg: #111114;
+      --rail-border: #222228;
+      --rail-icon: #a1a1aa;
+      --rail-hover-bg: rgba(255, 255, 255, 0.09);
+      --rail-hover-icon: #ffffff;
+      --rail-active-bg: #d3123f;
+      --rail-active-shadow: 0 2px 8px rgba(211, 18, 63, 0.4);
+      --sidebar-bg: #ffffff;
+      --sidebar-hover: #f1f5f9;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      font-feature-settings: "ss01", "ss02", "cv01", "cv02";
+      background: var(--canvas-bg);
+      color: hsl(var(--foreground));
+      transition: background-color 140ms ease;
+    }
+
+    button, a { font-family: inherit; color: inherit; }
+    button { cursor: pointer; border: none; background: transparent; padding: 0; }
+    a { text-decoration: none; cursor: pointer; }
+    button:focus-visible, a:focus-visible, input:focus-visible {
+      outline: 2px solid hsl(var(--ring));
+      outline-offset: 2px;
+    }
+
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb {
+      background-color: hsl(var(--foreground) / 0.15);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover { background-color: hsl(var(--foreground) / 0.28); }
+
+    .svg-icon {
+      width: 17px;
+      height: 17px;
+      flex-shrink: 0;
+      display: inline-block;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .svg-icon.sm { width: 15px; height: 15px; }
+    .svg-icon.xs { width: 13px; height: 13px; }
+    .svg-icon.rail-ic { width: 18px; height: 18px; }
+
+    /* ==========================================================================
+       PROTOTYPE CONTROL BAR
+       ========================================================================== */
+    .proto-bar {
+      position: relative;
+      z-index: 60;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 14px;
+      background: hsl(var(--card));
+      border-bottom: 1px solid hsl(var(--border));
+      font-size: 11.5px;
+    }
+    .proto-bar.collapsed { padding: 4px 14px; }
+    .proto-bar.collapsed .proto-controls { display: none; }
+    .proto-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .proto-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-weight: 700;
+      color: hsl(var(--foreground));
+      white-space: nowrap;
+    }
+    .proto-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background: hsl(var(--primary));
+    }
+    .width-meter {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      background: rgba(16, 185, 129, 0.12);
+      color: #10b981;
+      border: 1px solid rgba(16, 185, 129, 0.28);
+      white-space: nowrap;
+    }
+    .proto-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+    .ctrl-group {
+      display: inline-flex;
+      align-items: center;
+      background: hsl(var(--muted));
+      border: 1px solid hsl(var(--border));
+      border-radius: 8px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .ctrl-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 7px;
+      border-radius: 6px;
+      font-size: 10.5px;
+      font-weight: 600;
+      color: hsl(var(--muted-foreground));
+      transition: background-color 140ms ease, color 140ms ease;
+      white-space: nowrap;
+    }
+    .ctrl-btn:hover { color: hsl(var(--foreground)); }
+    .ctrl-btn.active {
+      background: hsl(var(--card));
+      color: hsl(var(--primary));
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+    }
+    .ctrl-select {
+      height: 27px;
+      padding: 0 8px;
+      border-radius: 8px;
+      border: 1px solid hsl(var(--border));
+      background: hsl(var(--card));
+      color: hsl(var(--foreground));
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .proto-collapse-btn {
+      padding: 4px 8px;
+      border-radius: 7px;
+      font-size: 11px;
+      font-weight: 600;
+      color: hsl(var(--muted-foreground));
+      border: 1px solid hsl(var(--border));
+      background: hsl(var(--background));
+    }
+    .proto-collapse-btn:hover { color: hsl(var(--foreground)); }
+
+    /* ==========================================================================
+       APP SHELL
+       ========================================================================== */
+    .stage-wrapper {
+      display: flex;
+      height: calc(100dvh - 43px);
+      width: 100%;
+      overflow: hidden;
+      position: relative;
+    }
+    .stage-wrapper.bar-collapsed { height: calc(100dvh - 29px); }
+
+    .desktop-shell {
+      display: flex;
+      width: 100%;
+      height: 100%;
+      min-width: 0;
+      overflow: hidden;
+    }
+    .desktop-shell.hidden { display: none; }
+
+    /* ==========================================================================
+       DUAL-RAIL SIDEBAR (52px Rail + 220px Panel = 272px Total!)
+       ========================================================================== */
+    .sidebar-dual {
+      display: flex;
+      height: 100%;
+      flex-shrink: 0;
+      position: relative;
+      z-index: 30;
+      border-right: 1px solid var(--sidebar-border);
+    }
+
+    /* Primary Rail: 52px compact */
+    .primary-rail {
+      width: 52px;
+      height: 100%;
+      background: var(--rail-bg);
+      border-right: 1px solid var(--rail-border);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      position: relative;
+      z-index: 32;
+      transition: background-color 200ms ease, border-color 200ms ease;
+    }
+
+    .rail-top-slot {
+      height: 52px;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-bottom: 1px solid var(--rail-border);
+      flex-shrink: 0;
+    }
+
+    /* Clean geometric "S" Brand Monogram (NO hexagon favicon!) */
+    .brand-monogram {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      background: linear-gradient(135deg, #d3123f 0%, #9f1239 100%);
+      color: #ffffff;
+      font-weight: 900;
+      font-size: 15px;
+      letter-spacing: -0.04em;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 2px 6px rgba(211, 18, 63, 0.35);
+      transition: transform 180ms var(--ease-spring);
+    }
+    .brand-monogram:hover { transform: scale(1.06); }
+
+    .rail-nav {
+      flex: 1;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      padding: 10px 0 8px;
+      position: relative;
+      overflow-y: auto;
+      overflow-x: hidden;
+      scrollbar-width: none;
+    }
+    .rail-nav::-webkit-scrollbar { display: none; }
+
+    .rail-active-indicator {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 3px;
+      height: 20px;
+      border-radius: 0 3px 3px 0;
+      background: var(--active-bar);
+      transition: transform 240ms var(--ease-spring), opacity 160ms ease, background-color 200ms ease;
+      pointer-events: none;
+    }
+
+    .rail-item {
+      width: 36px;
+      height: 36px;
+      border-radius: 9px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      color: var(--rail-icon);
+      transition: background-color 160ms ease, color 160ms ease, box-shadow 160ms ease;
+    }
+    .rail-item:hover {
+      background: var(--rail-hover-bg);
+      color: var(--rail-hover-icon);
+    }
+    .rail-item.active {
+      background: var(--rail-active-bg);
+      color: var(--item-accent, var(--active-icon));
+      box-shadow: var(--rail-active-shadow);
+    }
+    html.rail-contrast .rail-item.active {
+      color: #ffffff;
+    }
+    .rail-item .rail-alert-dot {
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      background: #ef4444;
+      border: 1.5px solid var(--rail-bg);
+    }
+
+    .rail-item[data-tooltip]::after {
+      content: attr(data-tooltip);
+      position: fixed;
+      left: 58px;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateX(-4px);
+      background: hsl(var(--popover));
+      color: hsl(var(--popover-foreground));
+      border: 1px solid hsl(var(--border));
+      padding: 4px 9px;
+      border-radius: 7px;
+      font-size: 11px;
+      font-weight: 600;
+      white-space: nowrap;
+      box-shadow: var(--shadow-layered);
+      transition: opacity 140ms ease, transform 160ms var(--ease-spring);
+      z-index: 90;
+    }
+    .rail-item.show-tip:hover::after {
+      opacity: 1;
+      transform: translateX(0);
+    }
+
+    .rail-utils {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      padding: 6px 0;
+      border-top: 1px solid var(--rail-border);
+      flex-shrink: 0;
+    }
+
+    /* Unified Footer Left Half (Rail — holds the ONLY avatar!) */
+    .rail-footer-profile {
+      height: 54px;
+      width: 100%;
+      border-top: 1px solid var(--rail-border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      transition: background-color 150ms ease;
+    }
+    .rail-footer-profile.footer-hover {
+      background: var(--rail-hover-bg);
+    }
+
+    .user-avatar {
+      width: 32px;
+      height: 32px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, #d3123f, #f43f5e);
+      color: #ffffff;
+      font-size: 11px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      flex-shrink: 0;
+    }
+    .user-avatar .online-dot {
+      position: absolute;
+      bottom: -1px;
+      right: -1px;
+      width: 9px;
+      height: 9px;
+      border-radius: 999px;
+      background: #10b981;
+      border: 2px solid var(--rail-bg);
+    }
+
+    /* Contextual Panel: 220px compact */
+    .context-panel {
+      width: 220px;
+      height: 100%;
+      background: var(--sidebar-bg);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      transition: width 240ms var(--ease-spring), opacity 180ms ease, background-color 200ms ease;
+    }
+    .context-panel.collapsed {
+      width: 0;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .panel-header {
+      height: 52px;
+      padding: 0 10px 0 12px;
+      border-bottom: 1px solid var(--sidebar-border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .panel-brand-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+    .siplan-logo-img {
+      height: 20px;
+      width: auto;
+      display: block;
+      object-fit: contain;
+    }
+    .siplan-wordmark {
+      display: none;
+      font-weight: 900;
+      font-size: 14px;
+      letter-spacing: -0.03em;
+      color: hsl(var(--foreground));
+    }
+    .hub-tag {
+      font-weight: 900;
+      font-size: 14px;
+      letter-spacing: -0.03em;
+      color: hsl(var(--primary));
+    }
+    .icon-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--cat-text);
+      transition: background-color 140ms ease, color 140ms ease;
+      flex-shrink: 0;
+    }
+    .icon-btn:hover {
+      background: var(--sidebar-hover);
+      color: var(--menu-text);
+    }
+
+    /* Tier 1: Domain Banner Header */
+    .panel-domain-banner {
+      padding: 10px 10px 6px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .domain-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+    .domain-icon-tile {
+      width: 24px;
+      height: 24px;
+      border-radius: 7px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--dom-tint);
+      color: var(--dom-accent);
+      flex-shrink: 0;
+    }
+    .domain-title-text {
+      font-size: 13.5px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--menu-text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .domain-count-pill {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1.5px 6px;
+      border-radius: 999px;
+      background: var(--dom-tint);
+      color: var(--dom-accent);
+      flex-shrink: 0;
+    }
+
+    /* Compact Search Trigger */
+    .panel-search-trigger {
+      margin: 2px 10px 8px;
+      height: 31px;
+      padding: 0 8px;
+      border-radius: 8px;
+      border: 1px solid var(--sidebar-border);
+      background: hsl(var(--background) / 0.65);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      color: var(--cat-text);
+      font-size: 11.5px;
+      transition: border-color 150ms ease, color 150ms ease;
+      flex-shrink: 0;
+    }
+    .panel-search-trigger:hover {
+      border-color: hsl(var(--primary) / 0.45);
+      color: var(--menu-text);
+    }
+    .kbd {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 9.5px;
+      font-weight: 600;
+      padding: 1.5px 4.5px;
+      border-radius: 4px;
+      border: 1px solid hsl(var(--border));
+      background: hsl(var(--muted));
+      color: var(--cat-text);
+    }
+
+    .panel-scroll {
+      flex: 1;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding: 2px 8px 12px;
+    }
+
+    @keyframes panelEnter {
+      from { opacity: 0; transform: translateY(5px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .panel-animate { animation: panelEnter 190ms var(--ease-spring) both; }
+
+    /* Tier 2: Category Section Header (Clearly separated block + muted typography!) */
+    .nav-section {
+      padding-top: 2px;
+    }
+    .nav-section + .nav-section {
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--sidebar-divider);
+    }
+    .cat-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 6px 5px;
+      user-select: none;
+    }
+    .cat-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--cat-text);
+    }
+    .cat-dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 999px;
+      background: var(--dom-accent, hsl(var(--primary)));
+      opacity: 0.85;
+      flex-shrink: 0;
+    }
+
+    /* Smooth accordion via grid-template-rows */
+    .accordion-body {
+      display: grid;
+      grid-template-rows: 1fr;
+      transition: grid-template-rows 210ms var(--ease-spring), opacity 170ms ease;
+      opacity: 1;
+    }
+    .accordion-body.is-closed {
+      grid-template-rows: 0fr;
+      opacity: 0;
+    }
+    .accordion-inner { overflow: hidden; }
+    .chev {
+      color: var(--cat-text);
+      transition: transform 190ms var(--ease-spring);
+      display: inline-flex;
+      flex-shrink: 0;
+    }
+    .is-closed-chev { transform: rotate(-90deg); }
+
+    /* Tier 3: Parent Menu / Direct Screen (Crisp text + Tinted Semantic Icon Tile!) */
+    .nav-item {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      min-height: 33px;
+      padding: 5px 7px;
+      margin-bottom: 2px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--menu-text);
+      border: 1px solid transparent;
+      text-align: left;
+      transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+    }
+    .nav-item.is-folder {
+      font-weight: 600;
+    }
+    .nav-item:hover {
+      background: var(--sidebar-hover);
+    }
+
+    .item-icon-badge {
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--dom-tint, rgba(211, 18, 63, 0.12));
+      color: var(--dom-accent, hsl(var(--primary)));
+      flex-shrink: 0;
+      transition: background-color 150ms ease, color 150ms ease;
+    }
+
+    /* Tier 4: Submenu Item (Clearly softer text + discreet bare outline icon + tree lines!) */
+    .tree-group { margin-bottom: 2px; }
+    .tree-children {
+      position: relative;
+      margin-left: 13px;
+      padding-left: 9px;
+      border-left: 1.5px solid var(--tree-line);
+      margin-top: 1px;
+      margin-bottom: 4px;
+    }
+    .tree-children.has-active {
+      border-left-color: rgba(237, 44, 89, 0.55);
+    }
+    .nav-item.is-sub {
+      min-height: 29px;
+      padding: 4px 6px;
+      font-size: 12px;
+      font-weight: 450;
+      color: var(--sub-text);
+      gap: 6px;
+    }
+    .nav-item.is-sub .svg-icon {
+      width: 14px;
+      height: 14px;
+      color: var(--sub-icon);
+      transition: color 140ms ease;
+    }
+    .nav-item.is-sub:hover {
+      color: var(--menu-text);
+    }
+    .nav-item.is-sub:hover .svg-icon {
+      color: var(--menu-text);
+    }
+    .tree-children .nav-item.is-sub::after {
+      content: "";
+      position: absolute;
+      left: -10px;
+      top: 50%;
+      width: 8px;
+      height: 1.5px;
+      background: var(--tree-line);
+    }
+    .tree-children .nav-item.is-sub.active::after {
+      background: var(--active-bar);
+    }
+
+    /* Active State (Unmistakable Siplan Crimson Anchor) */
+    .nav-item.active,
+    .nav-item.is-sub.active {
+      background: var(--active-bg);
+      color: var(--active-text);
+      font-weight: 600;
+      border-color: var(--active-border);
+      box-shadow: var(--active-shadow);
+    }
+    .nav-item.active::before,
+    .nav-item.is-sub.active::before {
+      content: "";
+      position: absolute;
+      left: -1px;
+      top: 6px;
+      bottom: 6px;
+      width: 3px;
+      border-radius: 0 3px 3px 0;
+      background: var(--active-bar);
+    }
+    .nav-item.active .item-icon-badge {
+      background: rgba(211, 18, 63, 0.18);
+      color: var(--active-icon);
+    }
+    .nav-item.is-sub.active .svg-icon {
+      color: var(--active-icon);
+    }
+
+    /* Featured Agenda dos Analistas */
+    .nav-item.featured-agenda {
+      background: rgba(211, 18, 63, 0.08);
+      border-color: rgba(211, 18, 63, 0.25);
+      color: var(--menu-text);
+      font-weight: 600;
+    }
+    .nav-item.featured-agenda:hover {
+      background: rgba(211, 18, 63, 0.14);
+      border-color: rgba(211, 18, 63, 0.42);
+    }
+    .nav-item.featured-agenda.active {
+      background: #d3123f;
+      border-color: #d3123f;
+      color: #ffffff;
+    }
+    .nav-item.featured-agenda.active .item-icon-badge {
+      background: rgba(255, 255, 255, 0.2);
+      color: #ffffff;
+    }
+    .nav-item.featured-agenda.active .nav-badge {
+      background: rgba(255, 255, 255, 0.22);
+      color: #ffffff;
+    }
+
+    .nav-label {
+      flex: 1;
+      min-width: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .nav-badge {
+      font-size: 9.5px;
+      font-weight: 700;
+      padding: 1px 5.5px;
+      border-radius: 999px;
+      background: hsl(var(--muted));
+      color: var(--cat-text);
+      flex-shrink: 0;
+    }
+    .nav-badge.danger {
+      background: rgba(211, 18, 63, 0.16);
+      color: var(--active-icon);
+    }
+    .nav-badge.central {
+      background: var(--dom-tint, hsl(var(--muted)));
+      color: var(--dom-accent, var(--cat-text));
+      font-size: 9px;
+    }
+    .nav-badge.ai {
+      background: var(--tint-violet);
+      color: var(--accent-violet);
+    }
+    .nav-badge.soon {
+      background: hsl(var(--muted));
+      color: var(--cat-text);
+      font-size: 9px;
+      font-weight: 600;
+    }
+
+    .pin-btn {
+      width: 20px;
+      height: 20px;
+      border-radius: 5px;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      color: var(--cat-text);
+      transition: color 130ms ease, background-color 130ms ease;
+      flex-shrink: 0;
+    }
+    .nav-item:hover .pin-btn,
+    .pin-btn.pinned { display: inline-flex; }
+    .pin-btn.pinned { color: #f59e0b; }
+
+    /* Unified Footer Right Half (Panel — NO duplicate avatar!) */
+    .panel-footer {
+      height: 54px;
+      padding: 0 8px 0 10px;
+      border-top: 1px solid var(--sidebar-border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-shrink: 0;
+      transition: background-color 150ms ease;
+    }
+    .panel-footer.footer-hover {
+      background: var(--sidebar-hover);
+    }
+    .profile-text-btn {
+      flex: 1;
+      min-width: 0;
+      height: 40px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      text-align: left;
+      padding: 0 2px;
+    }
+    .profile-name {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--menu-text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      line-height: 1.2;
+    }
+    .profile-role-row {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      margin-top: 2px;
+    }
+    .profile-role {
+      font-size: 10.5px;
+      color: var(--cat-text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .sys-dots {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      flex-shrink: 0;
+    }
+    .sys-dot {
+      width: 6.5px;
+      height: 6.5px;
+      border-radius: 999px;
+      display: inline-block;
+    }
+    .sys-dot.tn { background: var(--orion-tn); }
+    .sys-dot.pro { background: var(--orion-pro); }
+    .sys-dot.reg { background: var(--orion-reg); }
+    .sys-legacy {
+      font-size: 9px;
+      font-weight: 700;
+      color: var(--cat-text);
+    }
+
+    /* ==========================================================================
+       SINGLE CATEGORIZED SIDEBAR (248px Expanded / 54px Collapsed)
+       ========================================================================== */
+    .sidebar-single {
+      width: 248px;
+      height: 100%;
+      background: var(--sidebar-bg);
+      border-right: 1px solid var(--sidebar-border);
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+      position: relative;
+      z-index: 30;
+      transition: width 240ms var(--ease-spring), background-color 200ms ease;
+    }
+    .sidebar-single.collapsed { width: 54px; }
+    .sidebar-single.collapsed .hide-when-collapsed { display: none !important; }
+    .sidebar-single.collapsed .single-icon-only {
+      justify-content: center;
+      padding: 0;
+      width: 36px;
+      height: 36px;
+      margin: 0 auto 4px;
+    }
+
+    /* ==========================================================================
+       FLYOUT POPOVER (COLLAPSED STATE)
+       ========================================================================== */
+    .flyout-popover {
+      position: fixed;
+      left: 58px;
+      top: 64px;
+      width: 244px;
+      max-height: calc(100dvh - 88px);
+      overflow-y: auto;
+      background: hsl(var(--popover));
+      border: 1px solid hsl(var(--border));
+      border-radius: 13px;
+      box-shadow: var(--shadow-layered);
+      padding: 9px;
+      z-index: 80;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateX(-6px) scale(0.98);
+      transition: opacity 150ms ease, transform 180ms var(--ease-spring);
+    }
+    .flyout-popover.open {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateX(0) scale(1);
+    }
+    .flyout-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 3px 6px 8px;
+      margin-bottom: 6px;
+      border-bottom: 1px solid hsl(var(--border));
+      font-size: 12.5px;
+      font-weight: 800;
+      color: var(--menu-text);
+    }
+
+    /* ==========================================================================
+       MAIN CONTENT & TOP HEADER
+       ========================================================================== */
+    .main-area {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      background: var(--canvas-bg);
+      overflow: hidden;
+    }
+    .top-header {
+      height: 52px;
+      padding: 0 20px;
+      border-bottom: 1px solid var(--sidebar-border);
+      background: hsl(var(--background) / 0.85);
+      backdrop-filter: blur(10px);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+    .breadcrumbs {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12.5px;
+      color: var(--cat-text);
+      min-width: 0;
+    }
+    .breadcrumbs .crumb-current {
+      color: var(--menu-text);
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-shrink: 0;
+    }
+    .header-pill-btn {
+      height: 32px;
+      padding: 0 11px;
+      border-radius: 8px;
+      border: 1px solid hsl(var(--border));
+      background: hsl(var(--card));
+      font-size: 11.5px;
+      font-weight: 600;
+      color: hsl(var(--foreground));
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .header-pill-btn:hover { border-color: hsl(var(--primary) / 0.45); }
+    .header-icon-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      border: 1px solid hsl(var(--border));
+      background: hsl(var(--card));
+      color: hsl(var(--foreground));
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+    .header-icon-btn:hover { border-color: hsl(var(--primary) / 0.45); }
+    .notif-count {
+      position: absolute;
+      top: -4px;
+      right: -4px;
+      min-width: 16px;
+      height: 16px;
+      padding: 0 3px;
+      border-radius: 999px;
+      background: hsl(var(--primary));
+      color: #fff;
+      font-size: 9px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 2px solid hsl(var(--background));
+    }
+
+    /* Preview Canvas */
+    .main-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 18px 22px 28px;
+    }
+    .preview-container {
+      max-width: 1080px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .hero-card {
+      border-radius: 13px;
+      border: 1px solid hsl(var(--primary) / 0.24);
+      background: linear-gradient(135deg, hsl(var(--primary) / 0.08), hsl(var(--card)) 58%);
+      padding: 18px 22px;
+    }
+    .hero-badges {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 7px;
+      margin-bottom: 8px;
+    }
+    .tag-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2.5px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      border: 1px solid hsl(var(--border));
+      background: hsl(var(--card));
+      color: hsl(var(--foreground));
+    }
+    .tag-pill.primary {
+      border-color: hsl(var(--primary) / 0.35);
+      background: hsl(var(--primary) / 0.12);
+      color: hsl(var(--primary));
+    }
+    .tag-pill.mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10.5px;
+      color: var(--cat-text);
+    }
+    .hero-title { margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -0.025em; }
+    .hero-desc { margin: 5px 0 0; font-size: 13px; line-height: 1.5; color: hsl(var(--muted-foreground)); max-width: 720px; }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .kpi-card {
+      background: hsl(var(--card));
+      border: 1px solid hsl(var(--border));
+      border-radius: 11px;
+      padding: 12px 14px;
+    }
+    .kpi-label { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--cat-text); }
+    .kpi-value { margin-top: 5px; font-size: 19px; font-weight: 800; letter-spacing: -0.02em; }
+    .kpi-sub { margin-top: 2px; font-size: 11px; color: var(--cat-text); }
+
+    .compare-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .info-card {
+      background: hsl(var(--card));
+      border: 1px solid hsl(var(--border));
+      border-radius: 11px;
+      padding: 14px 16px;
+    }
+    .info-card h3 { margin: 0 0 8px; font-size: 12.5px; font-weight: 700; display: flex; align-items: center; gap: 6px; }
+    .info-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: hsl(var(--muted-foreground)); }
+    .info-list strong { color: hsl(var(--foreground)); }
+
+    .overview-cards-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .overview-tile {
+      background: hsl(var(--card));
+      border: 1px solid hsl(var(--border));
+      border-radius: 10px;
+      padding: 12px;
+      text-align: left;
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      transition: border-color 150ms ease, transform 160ms var(--ease-spring);
+    }
+    .overview-tile:hover {
+      border-color: hsl(var(--primary) / 0.5);
+      transform: translateY(-2px);
+    }
+    .overview-tile-icon {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      background: var(--dom-tint, hsl(var(--primary) / 0.1));
+      color: var(--dom-accent, hsl(var(--primary)));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .overview-tile-title { font-size: 12.5px; font-weight: 700; color: hsl(var(--foreground)); }
+    .overview-tile-desc { margin-top: 2px; font-size: 11px; line-height: 1.35; color: hsl(var(--muted-foreground)); }
+
+    /* ==========================================================================
+       COMMAND PALETTE (Ctrl+K) & PROFILE POPOVER
+       ========================================================================== */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.58);
+      backdrop-filter: blur(4px);
+      z-index: 100;
+      display: none;
+      align-items: flex-start;
+      justify-content: center;
+      padding: 10vh 16px 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .cmd-dialog {
+      width: 100%;
+      max-width: 560px;
+      background: hsl(var(--popover));
+      border: 1px solid hsl(var(--border));
+      border-radius: 14px;
+      box-shadow: var(--shadow-layered);
+      overflow: hidden;
+      animation: panelEnter 170ms var(--ease-spring) both;
+    }
+    .cmd-input-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 14px;
+      border-bottom: 1px solid hsl(var(--border));
+    }
+    .cmd-input {
+      flex: 1;
+      border: none;
+      background: transparent;
+      color: hsl(var(--foreground));
+      font-size: 13.5px;
+      outline: none;
+    }
+    .cmd-results { max-height: 360px; overflow-y: auto; padding: 7px; }
+    .cmd-item {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 10px;
+      border-radius: 9px;
+      text-align: left;
+    }
+    .cmd-item:hover, .cmd-item.selected { background: hsl(var(--primary) / 0.12); }
+    .cmd-item-icon {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      background: hsl(var(--muted));
+      color: hsl(var(--foreground));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .cmd-item.selected .cmd-item-icon { background: hsl(var(--primary)); color: #fff; }
+    .cmd-footer {
+      padding: 7px 14px;
+      border-top: 1px solid hsl(var(--border));
+      background: hsl(var(--muted) / 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--cat-text);
+    }
+
+    .profile-popover {
+      position: fixed;
+      left: 58px;
+      bottom: 14px;
+      width: 296px;
+      background: hsl(var(--popover));
+      border: 1px solid hsl(var(--border));
+      border-radius: 14px;
+      box-shadow: var(--shadow-layered);
+      padding: 13px;
+      z-index: 95;
+      display: none;
+      animation: panelEnter 170ms var(--ease-spring) both;
+    }
+    .profile-popover.open { display: block; }
+
+    /* ==========================================================================
+       MOBILE PWA SIMULATOR (375px)
+       ========================================================================== */
+    .mobile-stage {
+      display: none;
+      width: 100%;
+      height: 100%;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+      overflow: auto;
+    }
+    .mobile-stage.active { display: flex; }
+
+    .phone-frame {
+      width: 375px;
+      height: min(748px, calc(100dvh - 74px));
+      border-radius: 36px;
+      border: 8px solid #1e293b;
+      background: hsl(var(--background));
+      box-shadow: 0 25px 60px -12px rgba(0, 0, 0, 0.5);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+    }
+    .phone-notch {
+      height: 26px;
+      background: hsl(var(--background));
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 18px;
+      font-size: 10.5px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+    .phone-header {
+      height: 50px;
+      padding: 0 10px;
+      border-bottom: 1px solid hsl(var(--border));
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .phone-touch-btn {
+      width: 44px;
+      height: 44px;
+      border-radius: 10px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: hsl(var(--foreground));
+    }
+    .phone-touch-btn:hover { background: hsl(var(--muted)); }
+    .phone-content { flex: 1; overflow-y: auto; padding: 12px; }
+    .phone-bottom-bar {
+      height: 60px;
+      padding: 4px 6px 8px;
+      border-top: 1px solid hsl(var(--border));
+      background: hsl(var(--card));
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 2px;
+      flex-shrink: 0;
+    }
+    .phone-bottom-bar.hidden { display: none; }
+    .bottom-nav-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      min-height: 44px;
+      border-radius: 9px;
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--cat-text);
+    }
+    .bottom-nav-btn.active {
+      color: hsl(var(--primary));
+      background: hsl(var(--primary) / 0.1);
+    }
+    .phone-drawer-backdrop {
+      position: absolute;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.55);
+      z-index: 40;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 180ms ease;
+    }
+    .phone-drawer-backdrop.open { opacity: 1; pointer-events: auto; }
+    .phone-drawer {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 0;
+      width: 300px;
+      background: var(--sidebar-bg);
+      border-right: 1px solid var(--sidebar-border);
+      z-index: 45;
+      display: flex;
+      flex-direction: column;
+      transform: translateX(-100%);
+      transition: transform 230ms var(--ease-spring);
+      padding-top: 24px;
+      padding-bottom: 8px;
+    }
+    .phone-drawer.open { transform: translateX(0); }
+    .mobile-domain-chips {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--sidebar-border);
+      scrollbar-width: none;
+      flex-shrink: 0;
+    }
+    .mobile-domain-chips::-webkit-scrollbar { display: none; }
+    .domain-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      min-height: 36px;
+      padding: 0 10px;
+      border-radius: 999px;
+      border: 1px solid hsl(var(--border));
+      background: hsl(var(--card));
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--sub-text);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .domain-chip.active {
+      background: hsl(var(--primary));
+      border-color: hsl(var(--primary));
+      color: #ffffff;
+    }
+
+    @media (max-width: 1024px) {
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .compare-grid, .overview-cards-grid { grid-template-columns: 1fr; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- PROTOTYPE CONTROL BAR -->
+  <div class="proto-bar" id="protoBar">
+    <div class="proto-left">
+      <div class="proto-badge">
+        <span class="proto-dot"></span>
+        <span>Siplan HUB · Sidebar v2</span>
+      </div>
+      <span class="width-meter" id="widthMeter">Largura: 272px (vs. 288px atual)</span>
+    </div>
+
+    <div class="proto-controls">
+      <div class="ctrl-group" role="group" aria-label="Modo de Layout">
+        <button type="button" class="ctrl-btn active" data-layout="dual">Dual-Rail (272px)</button>
+        <button type="button" class="ctrl-btn" data-layout="single">Única (248px)</button>
+      </div>
+
+      <div class="ctrl-group" role="group" aria-label="Tema Visual">
+        <button type="button" class="ctrl-btn active" data-theme="dark">Dark HUB</button>
+        <button type="button" class="ctrl-btn" data-theme="light">Light Clean</button>
+        <button type="button" class="ctrl-btn" data-theme="contrast">Contrast Rail</button>
+      </div>
+
+      <select class="ctrl-select" id="profileSelect" aria-label="Simular Perfil de Equipe">
+        <option value="admin">Admin / Diretoria (76 telas)</option>
+        <option value="bko">Implantação BKO (Bruno)</option>
+        <option value="implantador">Implantador Campo (Julio)</option>
+        <option value="conversao">Conversão Dados (Ademar)</option>
+        <option value="sd_pos">Service Desk &amp; Pós (Erik)</option>
+        <option value="cscx_comercial">CS/CX &amp; Comercial (Bruna)</option>
+      </select>
+
+      <div class="ctrl-group" role="group" aria-label="Viewport">
+        <button type="button" class="ctrl-btn active" data-view="desktop">Desktop</button>
+        <button type="button" class="ctrl-btn" data-view="collapsed">Colapsada</button>
+        <button type="button" class="ctrl-btn" data-view="mobile">Mobile PWA</button>
+      </div>
+
+      <button type="button" class="ctrl-btn" id="btnToggleBottomBar" style="display:none;border:1px solid hsl(var(--border));background:hsl(var(--card));">Bottom Bar: ON</button>
+    </div>
+
+    <button type="button" class="proto-collapse-btn" id="btnToggleProtoBar">Ocultar barra</button>
+  </div>
+
+  <!-- STAGE WRAPPER -->
+  <div class="stage-wrapper" id="stageWrapper">
+    <div class="desktop-shell" id="desktopShell">
+      <!-- DUAL-RAIL SIDEBAR (52px + 220px = 272px) -->
+      <aside class="sidebar-dual" id="sidebarDual" aria-label="Navegação principal Dual-Rail">
+        <nav class="primary-rail" id="primaryRail" aria-label="Macro-domínios">
+          <div class="rail-top-slot">
+            <button type="button" class="brand-monogram" id="railBrandBtn" title="Siplan HUB — Início" aria-label="Ir para Início">S</button>
+          </div>
+
+          <div class="rail-nav" id="railNav">
+            <div class="rail-active-indicator" id="railIndicator"></div>
+          </div>
+
+          <div class="rail-utils" id="railUtils"></div>
+
+          <!-- Unified Footer Left Half: THE ONLY AVATAR in Dual-Rail! -->
+          <div class="rail-footer-profile" id="railFooterProfile"></div>
+        </nav>
+
+        <!-- Secondary Contextual Panel (220px) -->
+        <section class="context-panel" id="contextPanel" aria-label="Menus do domínio selecionado">
+          <div class="panel-header">
+            <div class="panel-brand-row">
+              <img id="panelLogoImg" class="siplan-logo-img" src="../../public/assets/Siplan_logo_branco.png" alt="Siplan" />
+              <span id="panelWordmark" class="siplan-wordmark">SIPLAN</span>
+              <span class="hub-tag">HUB</span>
+            </div>
+            <button type="button" class="icon-btn" id="btnCollapsePanel" title="Recolher painel (Ctrl+B)" aria-label="Recolher painel">
+              <span data-icon="panelLeftClose" data-size="sm"></span>
+            </button>
+          </div>
+
+          <div class="panel-domain-banner" id="panelDomainBanner"></div>
+
+          <button type="button" class="panel-search-trigger" id="panelSearchTrigger" aria-label="Buscar tela">
+            <span style="display:inline-flex;align-items:center;gap:6px;">
+              <span data-icon="search" data-size="xs"></span>
+              <span>Buscar tela...</span>
+            </span>
+            <span class="kbd">Ctrl+K</span>
+          </button>
+
+          <div class="panel-scroll" id="panelScroll"></div>
+
+          <!-- Unified Footer Right Half: Name, Role & SystemDots (NO duplicate avatar!) -->
+          <div class="panel-footer" id="panelFooter"></div>
+        </section>
+      </aside>
+
+      <!-- SINGLE CATEGORIZED SIDEBAR (248px / 54px) -->
+      <aside class="sidebar-single" id="sidebarSingle" style="display:none;" aria-label="Navegação principal Única Categorizada">
+        <div class="panel-header">
+          <div class="panel-brand-row hide-when-collapsed">
+            <img id="singleLogoImg" class="siplan-logo-img" src="../../public/assets/Siplan_logo_branco.png" alt="Siplan" />
+            <span id="singleWordmark" class="siplan-wordmark">SIPLAN</span>
+            <span class="hub-tag">HUB</span>
+          </div>
+          <button type="button" class="icon-btn" id="btnCollapseSingle" title="Recolher/Expandir (Ctrl+B)" aria-label="Alternar sidebar">
+            <span data-icon="panelLeftClose" data-size="sm"></span>
+          </button>
+        </div>
+
+        <button type="button" class="panel-search-trigger hide-when-collapsed" id="singleSearchTrigger" style="margin-top:8px;">
+          <span style="display:inline-flex;align-items:center;gap:6px;">
+            <span data-icon="search" data-size="xs"></span>
+            <span>Buscar nas 76 telas...</span>
+          </span>
+          <span class="kbd">Ctrl+K</span>
+        </button>
+
+        <div class="panel-scroll" id="singleScroll"></div>
+        <div class="panel-footer" id="singleFooter"></div>
+      </aside>
+
+      <!-- MAIN WORKSPACE -->
+      <div class="main-area">
+        <header class="top-header">
+          <div class="breadcrumbs" id="breadcrumbs"></div>
+          <div class="header-actions">
+            <button type="button" class="header-pill-btn" id="headerContextBtn" style="display:none;"></button>
+            <button type="button" class="header-icon-btn" id="btnHeaderSearch" title="Busca rápida (Ctrl+K)" aria-label="Busca rápida">
+              <span data-icon="search" data-size="sm"></span>
+            </button>
+            <button type="button" class="header-icon-btn" id="btnHeaderNotif" title="Notificações" aria-label="Notificações">
+              <span data-icon="bell" data-size="sm"></span>
+              <span class="notif-count">4</span>
+            </button>
+            <button type="button" class="header-icon-btn" id="btnHeaderTheme" title="Alternar tema" aria-label="Alternar tema">
+              <span data-icon="sun" data-size="sm"></span>
+            </button>
+          </div>
+        </header>
+
+        <main class="main-scroll" id="mainPreview"></main>
+      </div>
+    </div>
+
+    <!-- MOBILE PWA SIMULATOR (375px) -->
+    <div class="mobile-stage" id="mobileStage">
+      <div class="phone-frame" id="phoneFrame">
+        <div class="phone-notch">
+          <span>14:35</span>
+          <span style="font-size:9.5px;opacity:0.75;">PWA Standalone · 375px</span>
+          <span>5G 100%</span>
+        </div>
+
+        <div class="phone-header">
+          <button type="button" class="phone-touch-btn" id="btnOpenMobileDrawer" aria-label="Abrir menu lateral">
+            <span data-icon="menu"></span>
+          </button>
+          <div style="flex:1;min-width:0;">
+            <div style="font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" id="mobileHeaderTitle">Início</div>
+            <div style="font-size:10px;color:var(--cat-text);" id="mobileHeaderSub">Siplan HUB</div>
+          </div>
+          <button type="button" class="phone-touch-btn" id="btnMobileSearch" aria-label="Buscar">
+            <span data-icon="search"></span>
+          </button>
+        </div>
+
+        <div class="phone-content" id="mobileContent"></div>
+
+        <nav class="phone-bottom-bar" id="phoneBottomBar" aria-label="Navegação rápida mobile">
+          <button type="button" class="bottom-nav-btn" data-mobile-route="/"><span data-icon="home" data-size="sm"></span><span>Início</span></button>
+          <button type="button" class="bottom-nav-btn" data-mobile-route="/agenda-analistas"><span data-icon="calendar" data-size="sm"></span><span>Agenda</span></button>
+          <button type="button" class="bottom-nav-btn" data-mobile-route="/meu-dia"><span data-icon="listTodo" data-size="sm"></span><span>Meu Dia</span></button>
+          <button type="button" class="bottom-nav-btn" id="btnBottomSearch"><span data-icon="search" data-size="sm"></span><span>Busca</span></button>
+          <button type="button" class="bottom-nav-btn" id="btnBottomMenu"><span data-icon="menu" data-size="sm"></span><span>Menu</span></button>
+        </nav>
+
+        <div class="phone-drawer-backdrop" id="mobileDrawerBackdrop"></div>
+        <div class="phone-drawer" id="mobileDrawer" aria-label="Menu mobile">
+          <div class="panel-header" style="height:48px;padding:0 8px 0 12px;">
+            <div class="panel-brand-row">
+              <span class="brand-monogram" style="width:24px;height:24px;font-size:12px;border-radius:6px;">S</span>
+              <span class="hub-tag" style="font-size:14px;">SIPLAN HUB</span>
+            </div>
+            <button type="button" class="phone-touch-btn" id="btnCloseMobileDrawer" aria-label="Fechar menu">
+              <span data-icon="x"></span>
+            </button>
+          </div>
+          <div class="mobile-domain-chips" id="mobileDomainChips"></div>
+          <div class="panel-scroll" id="mobileDrawerScroll" style="padding:6px 8px;"></div>
+          <div class="panel-footer" id="mobileDrawerFooter"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- FLOATING FLYOUT POPOVER -->
+  <div class="flyout-popover" id="flyoutPopover" role="menu" aria-label="Atalhos do domínio"></div>
+
+  <!-- PROFILE POPOVER -->
+  <div class="profile-popover" id="profilePopover" role="dialog" aria-label="Perfil do colaborador"></div>
+
+  <!-- COMMAND PALETTE (Ctrl+K) -->
+  <div class="modal-backdrop" id="cmdBackdrop" role="dialog" aria-modal="true" aria-label="Busca rápida de telas">
+    <div class="cmd-dialog">
+      <div class="cmd-input-row">
+        <span data-icon="search" data-size="sm"></span>
+        <input type="text" class="cmd-input" id="cmdInput" placeholder="Buscar tela, rota, área ou termo (ex: DTC, 0800, NPS, Gantt, férias)..." autocomplete="off" />
+        <span class="kbd">ESC</span>
+      </div>
+      <div class="cmd-results" id="cmdResults"></div>
+      <div class="cmd-footer">
+        <span>Use as setas para navegar e Enter para abrir</span>
+        <span id="cmdCountLabel">0 telas</span>
+      </div>
+    </div>
+  </div>
+  <script>
+    /* ========================================================================
+       1. LUCIDE-STYLE SVG ICON DICTIONARY (Zero emojis!)
+       ======================================================================== */
+    const ICONS = {
+      home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"/><path d="M9 21v-6h6v6"/>',
+      compass: '<circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/>',
+      calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>',
+      listTodo: '<rect x="3" y="5" width="6" height="6" rx="1"/><path d="m3 17 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/>',
+      columns3: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/><path d="M15 3v18"/>',
+      layers: '<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>',
+      layoutDashboard: '<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>',
+      layoutGrid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/>',
+      folderKanban: '<path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/><path d="M8 10v4"/><path d="M12 10v2"/><path d="M16 10v6"/>',
+      rocket: '<path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/>',
+      history: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>',
+      serverCog: '<rect x="2" y="3" width="20" height="7" rx="1.5"/><rect x="2" y="14" width="20" height="7" rx="1.5"/><circle cx="6" cy="6.5" r="1"/><circle cx="6" cy="17.5" r="1"/>',
+      packageCheck: '<path d="m16 16 2 2 4-4"/><path d="M21 10V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l2-1.14"/><path d="m7.5 4.27 9 5.15"/><polyline points="3.29 7 12 12 20.71 7"/><line x1="12" y1="22" x2="12" y2="12"/>',
+      database: '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/>',
+      cog: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>',
+      users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+      fileEdit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/>',
+      fileCheck: '<path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><path d="m9 15 2 2 4-4"/>',
+      clipboardList: '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4"/><path d="M12 16h4"/><path d="M8 11h.01"/><path d="M8 16h.01"/>',
+      bookOpen: '<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',
+      fileText: '<path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>',
+      folderClosed: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+      briefcase: '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>',
+      alertCircle: '<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>',
+      contact: '<path d="M17 18a2 2 0 0 0-2-2H9a2 2 0 0 0-2 2"/><rect x="3" y="4" width="18" height="18" rx="2"/><circle cx="12" cy="10" r="2"/>',
+      headset: '<path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/>',
+      building2: '<path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/>',
+      listChecks: '<path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/>',
+      mapPin: '<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>',
+      star: '<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>',
+      barChart3: '<path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
+      settings2: '<path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/>',
+      lifeBuoy: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/><line x1="4.93" y1="4.93" x2="9.17" y2="9.17"/><line x1="14.83" y1="14.83" x2="19.07" y2="19.07"/><line x1="14.83" y1="9.17" x2="19.07" y2="4.93"/><line x1="4.93" y1="19.07" x2="9.17" y2="14.83"/>',
+      clock3: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16.5 12"/>',
+      newspaper: '<path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"/><path d="M18 14h-8"/><path d="M15 18h-5"/><path d="M10 6h8v4h-8V6Z"/>',
+      sparkles: '<path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3L12 3Z"/>',
+      bot: '<path d="M12 8V4H8"/><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/>',
+      link2: '<path d="M9 17H7A5 5 0 0 1 7 7h2"/><path d="M15 7h2a5 5 0 1 1 0 10h-2"/><line x1="8" y1="12" x2="16" y2="12"/>',
+      shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+      network: '<rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"/><path d="M12 12V8"/>',
+      userMinus: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="22" y1="11" x2="16" y2="11"/>',
+      palmtree: '<path d="M13 8c0-2.76-2.46-5-5.5-5S2 5.24 2 8h2l1-1 1 1h4"/><path d="M13 7.14A5.82 5.82 0 0 1 16.5 6c3.04 0 5.5 2.24 5.5 5h-3l-1-1-1 1h-3"/><path d="M5.89 9.71c-2.15 2.15-2.3 5.47-.35 7.43l4.24-4.25.7-.7.71-.71 2.12-2.12c-1.95-1.96-5.27-1.8-7.42.35z"/><path d="M11 15.5c.5 2.5-.17 4.5-1 6.5h4c2-5.5-.5-12-1-14"/>',
+      activity: '<polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>',
+      hardDrive: '<line x1="22" y1="12" x2="2" y2="12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
+      cpu: '<rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3"/><path d="M15 1v3"/><path d="M9 20v3"/><path d="M15 20v3"/><path d="M20 9h3"/><path d="M20 14h3"/><path d="M1 9h3"/><path d="M1 14h3"/>',
+      megaphone: '<path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>',
+      bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+      search: '<circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>',
+      chevronDown: '<polyline points="6 9 12 15 18 9"/>',
+      chevronRight: '<polyline points="9 18 15 12 9 6"/>',
+      panelLeftClose: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/><path d="m16 15-3-3 3-3"/>',
+      panelLeftOpen: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/><path d="m14 9 3 3-3 3"/>',
+      sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',
+      moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+      menu: '<line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/>',
+      x: '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
+      arrowRight: '<line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/>',
+      logOut: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>',
+      pin: '<line x1="12" y1="17" x2="12" y2="22"/><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"/>'
+    };
+
+    function iconSvg(name, sizeClass = "") {
+      const paths = ICONS[name] || ICONS.layoutGrid;
+      return `<svg class="svg-icon ${sizeClass}" viewBox="0 0 24 24" aria-hidden="true">${paths}</svg>`;
+    }
+
+    /* ========================================================================
+       2. SIMULATED OPERATIONAL PROFILES (Clean — zero widget/popup fields)
+       ======================================================================== */
+    const PROFILES = {
+      admin: {
+        id: "admin",
+        name: "Marcus Ortiz",
+        initials: "MO",
+        email: "marcus.ortiz@siplan.com.br",
+        role: "Coordenação BKO",
+        systems: ["tn", "pro", "reg"],
+        legacyCount: 2,
+        isAdmin: true,
+        allowed: null
+      },
+      bko: {
+        id: "bko",
+        name: "Bruno Fernandes",
+        initials: "BF",
+        email: "bruno.fernandes@siplan.com.br",
+        role: "Implantação BKO",
+        systems: ["tn", "pro", "reg"],
+        legacyCount: 2,
+        isAdmin: false,
+        allowed: new Set([
+          "/", "/agenda-analistas", "/meu-dia", "/meu-dia/quadro",
+          "/implantacao", "/projects", "/calendar", "/deployments", "/deployments/latest",
+          "/deployments/environment-config", "/deployments/secondary-products",
+          "/conversion", "/conversion/atividades", "/conversion/engines",
+          "/orion-tn-models", "/orion-tn-models/dashboard", "/orion-tn-models/projects", "/orion-tn-models/editor",
+          "/sd", "/sd/solucoes", "/dashboard", "/dashboard/indicadores", "/dashboard/kanban", "/reports",
+          "/atualizacoes", "/atualizacoes/inicio", "/copilot"
+        ])
+      },
+      implantador: {
+        id: "implantador",
+        name: "Julio Araujo",
+        initials: "JA",
+        email: "julio.araujo@siplan.com.br",
+        role: "Implantador",
+        systems: ["reg"],
+        legacyCount: 0,
+        isAdmin: false,
+        allowed: new Set([
+          "/", "/agenda-analistas", "/meu-dia", "/meu-dia/quadro",
+          "/implantacao", "/projects", "/calendar", "/deployments",
+          "/implantadores", "/implantadores/aderencia", "/implantadores/aderencia/finalizadas",
+          "/implantadores/homologation", "/implantadores/transicao", "/implantadores/treinamento",
+          "/atualizacoes", "/atualizacoes/inicio"
+        ])
+      },
+      conversao: {
+        id: "conversao",
+        name: "Ademar Souza",
+        initials: "AS",
+        email: "ademar.souza@siplan.com.br",
+        role: "Conversão",
+        systems: ["tn", "pro", "reg"],
+        legacyCount: 3,
+        isAdmin: false,
+        allowed: new Set([
+          "/", "/agenda-analistas", "/meu-dia", "/meu-dia/quadro",
+          "/implantacao", "/projects", "/conversion", "/conversion/atividades", "/conversion/engines",
+          "/implantadores", "/implantadores/homologation"
+        ])
+      },
+      sd_pos: {
+        id: "sd_pos",
+        name: "Erik Marques",
+        initials: "EM",
+        email: "erik.marques@siplan.com.br",
+        role: "Líder Pós · SD",
+        systems: ["tn"],
+        legacyCount: 1,
+        isAdmin: false,
+        allowed: new Set([
+          "/", "/agenda-analistas", "/meu-dia", "/meu-dia/quadro",
+          "/sd", "/sd/solucoes", "/sd/horas", "/sd/consulta-horas", "/sd/bi-atendimento", "/sd/encerramentos",
+          "/dashboard/pos-implantacao", "/dashboard/pos-panorama-geral",
+          "/deployments/tickets", "/deployments/tickets-legacy",
+          "/assistentes", "/assistentes/conhecimento", "/assistentes/logs", "/assistentes/links-chats",
+          "/atualizacoes", "/atualizacoes/inicio"
+        ])
+      },
+      cscx_comercial: {
+        id: "cscx_comercial",
+        name: "Bruna Pomini",
+        initials: "BP",
+        email: "bruna.pomini@siplan.com.br",
+        role: "CS/CX",
+        systems: ["pro"],
+        legacyCount: 0,
+        isAdmin: false,
+        allowed: new Set([
+          "/", "/agenda-analistas", "/meu-dia", "/meu-dia/quadro",
+          "/commercial", "/commercial/customers", "/commercial/blockers", "/commercial/contacts", "/commercial/checklists",
+          "/cs-cx", "/cs-cx/registros", "/cs-cx/cartorios", "/cs-cx/contatos", "/cs-cx/agendamentos",
+          "/cs-cx/rotinas", "/cs-cx/visitas", "/cs-cx/nps", "/cs-cx/relatorios", "/cs-cx/admin",
+          "/dashboard/pos-implantacao", "/atualizacoes", "/atualizacoes/inicio"
+        ])
+      }
+    };
+
+    /* ========================================================================
+       3. BALANCED 7 MACRO-DOMAINS + ADMIN — ALL 76 REAL ROUTES (61 HUB + 15 ADMIN)
+       ======================================================================== */
+    const NAV_DOMAINS = [
+      {
+        id: "workspace",
+        title: "Início",
+        shortTitle: "Início",
+        icon: "home",
+        accent: "crimson",
+        isAdminDomain: false,
+        sections: [
+          {
+            id: "quick",
+            title: "Acesso Rápido",
+            items: [
+              { title: "Início", path: "/", icon: "home", permissionKey: "authenticated", oldModule: "Topo Sidebar", description: "Central inicial do Siplan HUB com busca global, KPIs de calendário e cards de módulos.", teams: ["Todas as equipes"], keywords: "home inicio portal hub" },
+              { title: "Agenda Analistas", fullTitle: "Agenda dos Analistas", path: "/agenda-analistas", icon: "calendar", permissionKey: "calendar_analysts", oldModule: "1º nível (destaque rose)", description: "Alocações, implantações, homologações e agenda unificada da equipe.", teams: ["Gestão de Agendas", "Implantadores", "BKO"], keywords: "agenda analistas alocacao ferias campo escala", featured: true, badge: { text: "Equipe", tone: "danger" } },
+              { title: "Meu Dia", path: "/meu-dia", icon: "listTodo", permissionKey: "work_center", oldModule: "Meu Dia", description: "Central pessoal de prioridades, compromissos, widgets e atalhos do trabalho.", teams: ["Todas as equipes"], keywords: "meu dia prioridades tarefas rotina", isOverview: true },
+              { title: "Meu Quadro", path: "/meu-dia/quadro", icon: "columns3", permissionKey: "work_board", oldModule: "Meu Dia", description: "Kanban pessoal privado integrado à sua agenda diária.", teams: ["Todas as equipes"], keywords: "quadro kanban pessoal board" }
+            ]
+          }
+        ]
+      },
+      {
+        id: "implantacao",
+        title: "Implantação",
+        shortTitle: "Implantação",
+        icon: "layers",
+        accent: "crimson",
+        isAdminDomain: false,
+        sections: [
+          {
+            id: "imp-gestao",
+            title: "Gestão & Cronograma",
+            items: [
+              {
+                title: "Projetos & Agenda",
+                icon: "folderKanban",
+                isGroup: true,
+                groupId: "grp-projetos",
+                children: [
+                  { title: "Visão Geral", fullTitle: "Visão Geral Implantação", path: "/implantacao", icon: "layoutDashboard", permissionKey: "menu_implantacao", oldModule: "Implantação", description: "Central do módulo de Implantação com atalhos para carteira, cronogramas e entregas.", teams: ["BKO", "Gestão de Agendas", "Diretoria"], keywords: "implantacao overview central", isOverview: true, badge: { text: "Central", tone: "central" } },
+                  { title: "Gerenciar Projetos", path: "/projects", icon: "folderKanban", permissionKey: "projects", oldModule: "Implantação", description: "Carteira completa de projetos ativos V2, estágios 1 a 6, Siplan Skills e notas.", teams: ["BKO", "Implantadores", "Conversão"], keywords: "projetos carteira etapas estagios cartorio" },
+                  { title: "Calendário Projetos", fullTitle: "Calendário de Projetos", path: "/calendar", icon: "calendar", permissionKey: "calendar_projects", oldModule: "Implantação", description: "Timeline Gantt anual das Fases 1 e 2 de implantação e programação de férias.", teams: ["BKO", "Gestão de Agendas", "Implantadores"], keywords: "calendario gantt cronograma fase 1 fase 2" },
+                  { title: "Próx. Implantações", path: "/deployments", icon: "rocket", permissionKey: "deployments_next", oldModule: "Implantação", description: "Planejamento de futuras instalações e preparação para janelas de Go-Live.", teams: ["BKO", "Gestão de Agendas"], keywords: "proximas implantacoes go-live planejamento" },
+                  { title: "Últimas Implantações", path: "/deployments/latest", icon: "history", permissionKey: "deployments_latest", oldModule: "Implantação", description: "Histórico recente de instalações concluídas e entregas em produção.", teams: ["BKO", "Diretoria"], keywords: "ultimas implantacoes historico concluidas" }
+                ]
+              }
+            ]
+          },
+          {
+            id: "imp-infra",
+            title: "Preparação & Infra",
+            items: [
+              { title: "Config. Ambiente", path: "/deployments/environment-config", icon: "serverCog", permissionKey: "environment_config", oldModule: "Implantação (bug: fora do auto-open)", description: "Kanban operacional de preparação de ambientes (Etapa 4) e Orion Admin.", teams: ["BKO / Infra"], keywords: "ambiente infra servidor preparacao etapa 4" },
+              { title: "Produtos Secundários", path: "/deployments/secondary-products", icon: "packageCheck", permissionKey: "secondary_products", oldModule: "Implantação", description: "Esteira de produtos complementares (LCW, SGA, COH, GED) vinculados às implantações.", teams: ["BKO", "Service Desk"], keywords: "produtos secundarios lcw sga coh ged" }
+            ]
+          },
+          {
+            id: "imp-campo",
+            title: "Campo & Implantadores",
+            items: [
+              {
+                title: "Implantadores",
+                icon: "users",
+                isGroup: true,
+                groupId: "grp-implantadores",
+                children: [
+                  { title: "Visão Geral", fullTitle: "Visão Geral Implantadores", path: "/implantadores", icon: "layoutDashboard", permissionKey: "menu_implantadores", oldModule: "Implantadores", description: "Central de ferramentas de campo, formulários de aderência e transição.", teams: ["Implantadores"], keywords: "implantadores overview campo", isOverview: true, badge: { text: "Central", tone: "central" } },
+                  { title: "Editor de Aderência", path: "/implantadores/aderencia", icon: "fileEdit", permissionKey: "implantadores_aderencia", oldModule: "Implantadores", description: "Formulários e checklists técnicos de aderência (Etapa 2).", teams: ["Implantadores"], keywords: "aderencia formulario checklist etapa 2" },
+                  { title: "Aderências Finalizadas", path: "/implantadores/aderencia/finalizadas", icon: "fileCheck", permissionKey: "implantadores_aderencia_finalizadas", oldModule: "Implantadores", description: "Histórico e listagem de checklists de aderência concluídos.", teams: ["Implantadores", "BKO"], keywords: "aderencias finalizadas concluidas" },
+                  { title: "Homologação", fullTitle: "Homologação de Conversões", path: "/implantadores/homologation", icon: "clipboardList", permissionKey: "conversion_homologation", oldModule: "Implantadores", description: "Validação de conversões, apontamento de inconsistências e aprovação (Etapa 3).", teams: ["Implantadores", "Conversão"], keywords: "homologacao conversao inconsistencias aceite etapa 3" },
+                  { title: "Doc. de Transição", fullTitle: "Documento de Transição (DTC)", path: "/implantadores/transicao", icon: "fileText", permissionKey: "implantadores_transicao", oldModule: "Implantadores", description: "Biblioteca de DTCs — passagem de bastão da Implantação para Pós-Implantação/Suporte.", teams: ["Implantadores", "Pós-Implantação", "Diretoria"], keywords: "dtc documento transicao passagem bastao" },
+                  { title: "Treinamento", fullTitle: "Roteiro de Treinamento", path: "/implantadores/treinamento", icon: "bookOpen", permissionKey: "implantadores_treinamento", oldModule: "Implantadores (placeholder F4.5)", description: "Material estruturado de capacitação e treinamentos (previsto para F4.5).", teams: ["Implantadores"], keywords: "treinamento roteiro capacitacao", badge: { text: "Em breve", tone: "soon" } }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        id: "conversao_tn",
+        title: "Conversão & TN",
+        shortTitle: "Conversão",
+        icon: "database",
+        accent: "blue",
+        isAdminDomain: false,
+        sections: [
+          {
+            id: "conv-dados",
+            title: "Conversão de Dados",
+            items: [
+              {
+                title: "Conversão",
+                icon: "database",
+                isGroup: true,
+                groupId: "grp-conversao",
+                children: [
+                  { title: "Visão Geral", fullTitle: "Visão Geral Conversão", path: "/conversion", icon: "layoutDashboard", permissionKey: "menu_conversao", oldModule: "Conversão", description: "Central da área de migração de dados e motores de conversão.", teams: ["Conversão"], keywords: "conversao overview migracao", isOverview: true, badge: { text: "Central", tone: "central" } },
+                  { title: "Gestão de Atividades", path: "/conversion/atividades", icon: "home", permissionKey: "conversion_home", oldModule: "Conversão", description: "Fila de conversão, execução de migração de dados e liberação para homologação.", teams: ["Conversão"], keywords: "fila conversao atividades migracao base" },
+                  { title: "Motores", path: "/conversion/engines", icon: "cog", permissionKey: "conversion_engines", oldModule: "Conversão", description: "Configuração de scripts SQL/Python de migração por sistema legado.", teams: ["Conversão"], keywords: "motores scripts sql python legado" }
+                ]
+              }
+            ]
+          },
+          {
+            id: "conv-oriontn",
+            title: "Modelos Orion TN",
+            items: [
+              {
+                title: "Editor OrionTN",
+                icon: "fileText",
+                isGroup: true,
+                groupId: "grp-oriontn",
+                children: [
+                  { title: "Visão Geral", fullTitle: "Visão Geral Modelos OrionTN", path: "/orion-tn-models", icon: "layoutDashboard", permissionKey: "menu_orion", oldModule: "Modelos Editor OrionTN", description: "Central de modelos, minutas e templates exclusivos para Orion TN.", teams: ["Modelos TN", "BKO"], keywords: "modelos orion tn overview", isOverview: true, badge: { text: "Central", tone: "central" } },
+                  { title: "Dashboard Modelos", path: "/orion-tn-models/dashboard", icon: "barChart3", permissionKey: "orion_dashboard", oldModule: "Modelos Editor OrionTN", description: "Métricas e acompanhamento da central de modelos Orion TN.", teams: ["Modelos TN"], keywords: "modelos dashboard metricas tn" },
+                  { title: "Projetos OrionTN", path: "/orion-tn-models/projects", icon: "folderClosed", permissionKey: "orion_projects", oldModule: "Modelos Editor OrionTN", description: "Gestão de templates e pacotes específicos por projeto Orion TN.", teams: ["Modelos TN"], keywords: "projetos modelos templates tn" },
+                  { title: "Editor de Modelos", path: "/orion-tn-models/editor", icon: "fileText", permissionKey: "orion_editor", oldModule: "Modelos Editor OrionTN", description: "Criador e editor avançado de JSON e minutas com apoio de IA.", teams: ["Modelos TN"], keywords: "editor json minutas templates tn" }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        id: "relacionamento",
+        title: "Comercial & CS",
+        shortTitle: "Comercial",
+        icon: "briefcase",
+        accent: "amber",
+        isAdminDomain: false,
+        sections: [
+          {
+            id: "rel-comercial",
+            title: "Pré-Venda & Cartórios",
+            items: [
+              {
+                title: "Comercial",
+                icon: "briefcase",
+                isGroup: true,
+                groupId: "grp-comercial",
+                children: [
+                  { title: "Visão Geral", fullTitle: "Visão Geral Comercial", path: "/commercial", icon: "layoutDashboard", permissionKey: "menu_comercial", oldModule: "Comercial", description: "Central comercial com acesso a carteira de clientes, bloqueios e checklists.", teams: ["Comercial"], keywords: "comercial crm vendas overview", isOverview: true, badge: { text: "Central", tone: "central" } },
+                  { title: "Painel de Clientes", path: "/commercial/customers", icon: "users", permissionKey: "commercial_customers", oldModule: "Comercial", description: "Visão 360 do relacionamento comercial com cartórios clientes.", teams: ["Comercial"], keywords: "clientes cartorios painel crm" },
+                  { title: "Bloqueios", path: "/commercial/blockers", icon: "alertCircle", permissionKey: "commercial_blockers", oldModule: "Comercial", description: "Radar de impeditivos comerciais e técnicos que travam implantações.", teams: ["Comercial", "BKO"], keywords: "bloqueios impeditivos travas comercial", badge: { text: "4", tone: "danger" } },
+                  { title: "Contatos", fullTitle: "Contatos Comerciais", path: "/commercial/contacts", icon: "contact", permissionKey: "commercial_contacts", oldModule: "Comercial", description: "Registro e histórico de interações comerciais com decisores.", teams: ["Comercial"], keywords: "contatos comercial interacoes" },
+                  { title: "Checklist Cliente", fullTitle: "Checklist do Cliente", path: "/commercial/checklists", icon: "clipboardList", permissionKey: "commercial_checklists", oldModule: "Comercial", description: "Acompanhamento do checklist comercial enviado antes do início da implantação.", teams: ["Comercial", "BKO"], keywords: "checklist cliente comercial pre-venda" }
+                ]
+              }
+            ]
+          },
+          {
+            id: "rel-cscx-op",
+            title: "CS/CX — Operação",
+            items: [
+              {
+                title: "Operação CS/CX",
+                icon: "headset",
+                isGroup: true,
+                groupId: "grp-cscx-op",
+                children: [
+                  { title: "Visão Geral", fullTitle: "Visão Geral CS/CX", path: "/cs-cx", icon: "layoutDashboard", permissionKey: "cs_cx_home", oldModule: "CS/CX", description: "Central de indicadores, saúde da carteira e atalhos da operação de CS/CX.", teams: ["CS/CX"], keywords: "cs cx customer success overview", isOverview: true, badge: { text: "Central", tone: "central" } },
+                  { title: "Solicitações", path: "/cs-cx/registros", icon: "clipboardList", permissionKey: "cs_cx_registros", oldModule: "CS/CX", description: "Registros, solicitações e quadro Kanban operacional de CS/CX.", teams: ["CS/CX"], keywords: "solicitacoes registros kanban cs cx" },
+                  { title: "Cartórios", path: "/cs-cx/cartorios", icon: "building2", permissionKey: "cs_cx_cartorios", oldModule: "CS/CX", description: "Cadastro detalhado e histórico completo de relacionamento dos cartórios.", teams: ["CS/CX"], keywords: "cartorios base cadastro cs cx" },
+                  { title: "Contatos CS", path: "/cs-cx/contatos", icon: "contact", permissionKey: "cs_cx_contatos", oldModule: "CS/CX", description: "Registro de interações e pontos focais dos clientes em CS/CX.", teams: ["CS/CX"], keywords: "contatos cs cx clientes" },
+                  { title: "Agendamentos", path: "/cs-cx/agendamentos", icon: "calendar", permissionKey: "cs_cx_agendamentos", oldModule: "CS/CX", description: "Agenda, calendário e compromissos de acompanhamento de CS/CX.", teams: ["CS/CX", "Gestão de Agendas"], keywords: "agendamentos agenda cs cx" }
+                ]
+              }
+            ]
+          },
+          {
+            id: "rel-cscx-exp",
+            title: "CS/CX — Experiência",
+            items: [
+              {
+                title: "Experiência & NPS",
+                icon: "star",
+                isGroup: true,
+                groupId: "grp-cscx-exp",
+                children: [
+                  { title: "Rotinas", path: "/cs-cx/rotinas", icon: "listChecks", permissionKey: "cs_cx_rotinas", oldModule: "CS/CX", description: "Modelos, aplicações e diagnósticos periódicos de rotinas dos cartórios.", teams: ["CS/CX"], keywords: "rotinas diagnosticos cs cx" },
+                  { title: "Visitas", path: "/cs-cx/visitas", icon: "mapPin", permissionKey: "cs_cx_visitas", oldModule: "CS/CX", description: "Gestão de visitas técnicas, checklists presenciais e pendências.", teams: ["CS/CX"], keywords: "visitas presenciais checklist cs cx" },
+                  { title: "NPS", path: "/cs-cx/nps", icon: "star", permissionKey: "cs_cx_nps", oldModule: "CS/CX", description: "Pesquisas NPS assistidas, tracking de abertura e indicadores de satisfação.", teams: ["CS/CX", "Diretoria"], keywords: "nps satisfacao pesquisa nota" },
+                  { title: "Relatórios CS", path: "/cs-cx/relatorios", icon: "barChart3", permissionKey: "cs_cx_reports", oldModule: "CS/CX", description: "Indicadores consolidados e exportações da área de CS/CX.", teams: ["CS/CX"], keywords: "relatorios cs cx indicadores" },
+                  { title: "Administração CS", path: "/cs-cx/admin", icon: "settings2", permissionKey: "cs_cx_admin", oldModule: "CS/CX", description: "Configurações, parâmetros e cadastros auxiliares do módulo CS/CX.", teams: ["CS/CX"], keywords: "administracao configuracoes cs cx" }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        id: "suporte",
+        title: "Suporte & Pós",
+        shortTitle: "Suporte",
+        icon: "lifeBuoy",
+        accent: "emerald",
+        isAdminDomain: false,
+        sections: [
+          {
+            id: "sup-sd",
+            title: "Service Desk (SD)",
+            items: [
+              {
+                title: "Service Desk",
+                icon: "lifeBuoy",
+                isGroup: true,
+                groupId: "grp-sd",
+                children: [
+                  { title: "Visão Geral", fullTitle: "Visão Geral SD", path: "/sd", icon: "layoutGrid", permissionKey: "menu_sd", oldModule: "SD", description: "Central do Service Desk para soluções técnicas, apontamento de horas e BI.", teams: ["Service Desk"], keywords: "sd service desk suporte overview", isOverview: true, badge: { text: "Central", tone: "central" } },
+                  { title: "Soluções Técnicas", path: "/sd/solucoes", icon: "bookOpen", permissionKey: "sd_solutions", oldModule: "SD", description: "Base pesquisável de soluções técnicas, scripts e diagnósticos do suporte.", teams: ["Service Desk", "BKO"], keywords: "solucoes base tecnica sd diagnostico" },
+                  { title: "Gestão de Horas", fullTitle: "Gerenciamento de Horas", path: "/sd/horas", icon: "clock3", permissionKey: "sd_time_entries", oldModule: "SD", description: "Apontamento diário e resumo semanal pessoal de horas da equipe SD.", teams: ["Service Desk"], keywords: "horas apontamento sd banco" },
+                  { title: "Consulta de Horas", path: "/sd/consulta-horas", icon: "barChart3", permissionKey: "sd_time_management", oldModule: "SD", description: "Indicadores gerenciais e lançamentos consolidados de horas da equipe.", teams: ["Líderes SD", "Gestão"], keywords: "consulta horas gerencial equipe sd" },
+                  { title: "BI de Atendimento", path: "/sd/bi-atendimento", icon: "barChart3", permissionKey: "sd_attendance_bi", oldModule: "SD", description: "Análise de performance, volume de chamados, equipes e tipos de atendimento.", teams: ["Service Desk", "Diretoria"], keywords: "bi atendimento performance sla sd" },
+                  { title: "Encerramentos", path: "/sd/encerramentos", icon: "fileCheck", permissionKey: "sd_closures", oldModule: "SD", description: "Chamados fechados no Ellevo/0800 por analista, produto, cliente e período.", teams: ["Service Desk", "Líderes SD"], keywords: "encerramentos fechados ellevo analista sd" }
+                ]
+              }
+            ]
+          },
+          {
+            id: "sup-pos",
+            title: "Pós-Implantação & 0800",
+            items: [
+              { title: "Panorama Pós", fullTitle: "Panorama Pós-Implantação", path: "/dashboard/pos-implantacao", icon: "headset", permissionKey: "pos_panorama", oldModule: "Dashboard (misturado com BI)", description: "Chamados 0800 dos pós EM ANDAMENTO (10 dias úteis) por produto, tema e recorrência.", teams: ["Pós-Implantação", "CS/CX", "Líderes SD"], keywords: "panorama pos implantacao 0800 whatsapp 10 dias" },
+              { title: "Panorama Geral", fullTitle: "Panorama Geral Pós", path: "/dashboard/pos-panorama-geral", icon: "history", permissionKey: "pos_panorama_geral", oldModule: "Dashboard (misturado com BI)", description: "Histórico completo de todos os pós-implantação (em andamento e finalizados).", teams: ["Pós-Implantação", "Gestão"], keywords: "panorama geral historico pos" },
+              { title: "Consultar Chamados", path: "/deployments/tickets", icon: "clipboardList", permissionKey: "chamados_query", oldModule: "Dashboard", description: "Busca de chamados 0800 Ellevo por cliente, período e sistema Orion.", teams: ["Service Desk", "Pós-Implantação"], keywords: "chamados 0800 ellevo tickets consulta" },
+              { title: "Chamados Legado", fullTitle: "Chamados (Legado)", path: "/deployments/tickets-legacy", icon: "clipboardList", permissionKey: "chamados_legacy_query", oldModule: "Dashboard", description: "Consulta de chamados Ellevo das famílias Control-M, Global e Siplan.", teams: ["Service Desk"], keywords: "chamados legado control-m global siplan ellevo" }
+            ]
+          }
+        ]
+      },
+      {
+        id: "inteligencia",
+        title: "BI & Novidades",
+        shortTitle: "BI & News",
+        icon: "barChart3",
+        accent: "indigo",
+        isAdminDomain: false,
+        sections: [
+          {
+            id: "bi-exec",
+            title: "Dashboard & Relatórios",
+            items: [
+              { title: "Visão Geral", fullTitle: "Visão Geral Dashboard", path: "/dashboard", icon: "layoutGrid", permissionKey: "dashboard", oldModule: "Dashboard", description: "Central de indicadores executivos e acompanhamento macro dos projetos.", teams: ["Diretoria", "BKO", "EPP"], keywords: "dashboard overview indicadores", isOverview: true, badge: { text: "Central", tone: "central" } },
+              { title: "Indicadores", fullTitle: "Painel de Indicadores", path: "/dashboard/indicadores", icon: "barChart3", permissionKey: "dashboard_view", oldModule: "Dashboard", description: "Métricas de saúde dos projetos (Health Score), prazos e status executivo.", teams: ["Diretoria", "BKO", "EPP"], keywords: "indicadores health score metricas bi" },
+              { title: "Quadro Kanban", path: "/dashboard/kanban", icon: "layoutDashboard", permissionKey: "kanban", oldModule: "Dashboard", description: "Acompanhamento visual do fluxo completo de etapas dos projetos.", teams: ["BKO", "Diretoria"], keywords: "kanban fluxo visual etapas" },
+              { title: "Relatórios PDF", fullTitle: "Relatórios Executivos", path: "/reports", icon: "fileText", permissionKey: "reports", oldModule: "Implantação (realocado p/ BI)", description: "Relatórios executivos em PDF (@react-pdf/renderer), performance e auditoria de infra.", teams: ["Diretoria", "BKO", "EPP"], keywords: "relatorios pdf executivo diretoria infra" }
+            ]
+          },
+          {
+            id: "bi-changelog",
+            title: "Orion Changelog",
+            items: [
+              {
+                title: "Atualizações Orion",
+                icon: "newspaper",
+                isGroup: true,
+                groupId: "grp-changelog",
+                children: [
+                  { title: "Visão Geral", fullTitle: "Visão Geral Changelog", path: "/atualizacoes", icon: "layoutDashboard", permissionKey: "menu_atualizacoes", oldModule: "Orion Changelog", description: "Central de novidades, melhorias, correções e avisos dos sistemas Orion.", teams: ["Todas as equipes", "Produtos"], keywords: "changelog atualizacoes novidades orion", isOverview: true, badge: { text: "Central", tone: "central" } },
+                  { title: "Central Atualizações", fullTitle: "Central de Atualizações", path: "/atualizacoes/inicio", icon: "newspaper", permissionKey: "orion_updates", oldModule: "Orion Changelog", description: "Feed de publicações por sistema, versão e tipo de atualização.", teams: ["Todas as equipes"], keywords: "central atualizacoes versoes release notes" },
+                  { title: "Gestão Publicações", fullTitle: "Gestão de Publicações", path: "/atualizacoes/gestao", icon: "settings2", permissionKey: "orion_updates_management", oldModule: "Orion Changelog", description: "Criação, agendamento e acompanhamento editorial das publicações.", teams: ["Produtos / PM"], keywords: "gestao publicacoes changelog editorial" }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        id: "ia",
+        title: "IA & Base",
+        shortTitle: "IA & Base",
+        icon: "sparkles",
+        accent: "violet",
+        isAdminDomain: false,
+        sections: [
+          {
+            id: "ia-copiloto",
+            title: "Copiloto",
+            items: [
+              { title: "Copiloto Operacional", path: "/copilot", icon: "sparkles", permissionKey: "copilot", oldModule: "1º nível avulso", description: "Assistente de IA conectado aos dados operacionais, projetos e processos do HUB.", teams: ["Usuários habilitados"], keywords: "copiloto ia chat assistente operacional", badge: { text: "IA", tone: "ai" } }
+            ]
+          },
+          {
+            id: "ia-assistentes",
+            title: "Assistentes & RAG",
+            items: [
+              {
+                title: "Assistentes IA",
+                icon: "bot",
+                isGroup: true,
+                groupId: "grp-assistentes",
+                children: [
+                  { title: "Visão Geral", fullTitle: "Visão Geral Assistentes", path: "/assistentes", icon: "bot", permissionKey: "menu_assistentes", oldModule: "Assistentes", description: "Central de bases de conhecimento, monitoramento e chats dos assistentes de IA.", teams: ["BKO", "Pós-Implantação", "Admin"], keywords: "assistentes ia overview rag", isOverview: true, badge: { text: "Central", tone: "central" } },
+                  { title: "Base Orion TN", fullTitle: "Base de Conhecimento Orion TN", path: "/assistentes/conhecimento", icon: "bookOpen", permissionKey: "assistants_knowledge", oldModule: "Assistentes", description: "Editor RAG V3.2 / Vector Store para revisão e curadoria de tutoriais do Orion TN.", teams: ["BKO", "Modelos TN", "Pós-Implantação"], keywords: "base conhecimento rag tutoriais vector orion tn" },
+                  { title: "Logs & Analytics", fullTitle: "Logs & Analytics Pós-IA", path: "/assistentes/logs", icon: "barChart3", permissionKey: "pos_ai_logs", oldModule: "Assistentes", description: "Custos, latência, desempenho, avaliações e métricas do assistente de pós-implantação.", teams: ["Pós-Implantação", "Gestão"], keywords: "logs analytics custos ia pos" },
+                  { title: "Links e Chats", path: "/assistentes/links-chats", icon: "link2", permissionKey: "pos_ai_logs", oldModule: "Assistentes", description: "Geração de links públicos para cartórios, controle de acessos e histórico de conversas.", teams: ["Pós-Implantação", "BKO"], keywords: "links chats publico pos-chat conversas" }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        id: "admin",
+        title: "Administração",
+        shortTitle: "Admin",
+        icon: "shield",
+        accent: "slate",
+        isAdminDomain: true,
+        sections: [
+          {
+            id: "adm-overview",
+            title: "Visão Geral",
+            items: [
+              { title: "Dashboard Admin", path: "/admin", icon: "layoutDashboard", permissionKey: "admin_dashboard", oldModule: "AdminLayout (oculto)", description: "Resumo executivo de usuários ativos, integridade e governança do HUB.", teams: ["Administração"], keywords: "admin dashboard painel administrativo", isOverview: true, badge: { text: "Central", tone: "central" } }
+            ]
+          },
+          {
+            id: "adm-pessoas",
+            title: "Pessoas & Acesso",
+            items: [
+              {
+                title: "Usuários & RBAC",
+                icon: "users",
+                isGroup: true,
+                groupId: "grp-adm-pessoas",
+                children: [
+                  { title: "Usuários", path: "/admin/users", icon: "users", permissionKey: "users", oldModule: "AdminLayout", description: "Gestão de contas, convites, times e status dos colaboradores.", teams: ["Administração"], keywords: "usuarios contas colaboradores" },
+                  { title: "Perfis de Acesso", path: "/admin/roles", icon: "shield", permissionKey: "roles", oldModule: "AdminLayout", description: "Matriz RBAC completa de papéis e permissões granulares por recurso.", teams: ["Administração"], keywords: "perfis acesso rbac permissoes roles" },
+                  { title: "Mapeamento Op.", fullTitle: "Mapeamento Operacional", path: "/admin/mapeamento", icon: "network", permissionKey: "operational_mapping", oldModule: "AdminLayout", description: "Vínculo de analistas, papéis operacionais e especialidades Orion/Legados.", teams: ["Administração", "Coordenação BKO"], keywords: "mapeamento operacional especialistas sistemas" },
+                  { title: "Config. do Time", fullTitle: "Configurações do Time", path: "/admin/teams-config", icon: "settings2", permissionKey: "teams", oldModule: "AdminLayout", description: "Cadastro e organização de equipes e áreas da empresa.", teams: ["Administração"], keywords: "times equipes areas configuracoes" },
+                  { title: "Usuários Inativos", path: "/admin/inactive-users", icon: "userMinus", permissionKey: "inactive_users", oldModule: "AdminLayout", description: "Auditoria e reativação de contas desligadas ou inativas.", teams: ["Administração"], keywords: "usuarios inativos desligados" },
+                  { title: "Férias", path: "/admin/vacations", icon: "palmtree", permissionKey: "vacations", oldModule: "AdminLayout", description: "Gestão centralizada de férias refletida no Calendário e Agenda dos Analistas.", teams: ["Administração", "RH"], keywords: "ferias folgas escala rh" }
+                ]
+              }
+            ]
+          },
+          {
+            id: "adm-ia",
+            title: "Copiloto IA",
+            items: [
+              { title: "Config. Copiloto", fullTitle: "Configurar Copiloto", path: "/admin/copilot", icon: "sparkles", permissionKey: "copilot_admin", oldModule: "AdminLayout", description: "Habilitação de usuários, prompts de sistema e parâmetros do Copiloto.", teams: ["Administração"], keywords: "admin copilot configuracao ia" },
+              { title: "Uso do Copiloto", path: "/admin/copilot-usage", icon: "barChart3", permissionKey: "copilot_usage", oldModule: "AdminLayout", description: "Telemetria de consumo, sessões e adoção do Copiloto por equipe.", teams: ["Administração"], keywords: "uso copilot consumo telemetria" }
+            ]
+          },
+          {
+            id: "adm-plataforma",
+            title: "Plataforma & Avisos",
+            items: [
+              {
+                title: "Sistema & Logs",
+                icon: "cpu",
+                isGroup: true,
+                groupId: "grp-adm-sys",
+                children: [
+                  { title: "Saúde Projetos", fullTitle: "Saúde dos Projetos", path: "/admin/settings", icon: "activity", permissionKey: "settings", oldModule: "AdminLayout", description: "Regras de cálculo do Health Score, alertas e parâmetros globais.", teams: ["Administração"], keywords: "saude projetos health score settings" },
+                  { title: "Armazenamento", path: "/admin/storage", icon: "hardDrive", permissionKey: "storage", oldModule: "AdminLayout", description: "Monitoramento de buckets, anexos e uso de storage no Supabase.", teams: ["Administração"], keywords: "armazenamento storage arquivos buckets" },
+                  { title: "Infra & Hardware", path: "/admin/infra", icon: "cpu", permissionKey: "infra_hardware", oldModule: "AdminLayout", description: "Parâmetros e requisitos técnicos de hardware para coleta de infraestrutura.", teams: ["Administração", "BKO / Infra"], keywords: "infra hardware requisitos servidor" },
+                  { title: "Logs Auditoria", fullTitle: "Logs de Auditoria", path: "/admin/audit", icon: "history", permissionKey: "audit_logs", oldModule: "AdminLayout", description: "Trilha completa de atividades, acessos e alterações críticas do sistema.", teams: ["Administração"], keywords: "logs auditoria historico seguranca" },
+                  { title: "Central Novidades", fullTitle: "Central de Novidades", path: "/admin/changelog", icon: "megaphone", permissionKey: "admin_changelog", oldModule: "AdminLayout", description: "Gestão de avisos de release e novidades exibidas no sino do HUB.", teams: ["Administração"], keywords: "novidades changelog release avisos" },
+                  { title: "Notificações", fullTitle: "Gestão de Notificações", path: "/admin/notifications", icon: "bell", permissionKey: "admin_notifications", oldModule: "AdminLayout", description: "Disparo e gerenciamento de notificações operacionais e comunicados.", teams: ["Administração"], keywords: "notificacoes alertas comunicados sino" }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ];
+
+    /* ========================================================================
+       4. INTERACTIVE STATE & RBAC FILTERING ENGINE
+       ======================================================================== */
+    const state = {
+      layout: "dual",           // "dual" | "single"
+      theme: "dark",            // "dark" | "light" | "contrast"
+      viewMode: "desktop",      // "desktop" | "collapsed" | "mobile"
+      profileId: "admin",
+      activeDomainId: "implantacao",
+      activePath: "/projects",
+      pinnedPaths: ["/projects", "/calendar", "/commercial/blockers"],
+      closedGroups: new Set(),
+      mobileDrawerOpen: false,
+      mobileBottomBar: true,
+      cmdOpen: false,
+      cmdIndex: 0,
+      profileOpen: false,
+      flyoutDomainId: null
+    };
+
+    let flyoutTimer = null;
+
+    function getProfile() { return PROFILES[state.profileId]; }
+
+    function isPathAllowed(path) {
+      const p = getProfile();
+      if (!p.allowed) return true;
+      return p.allowed.has(path);
+    }
+
+    function flattenDomainItems(domain) {
+      const out = [];
+      for (const sec of domain.sections) {
+        for (const item of sec.items) {
+          if (item.isGroup) {
+            for (const ch of item.children) {
+              if (isPathAllowed(ch.path)) {
+                out.push({ ...ch, domainId: domain.id, domainTitle: domain.title, domainAccent: domain.accent, sectionTitle: sec.title, parentGroup: item.title });
+              }
+            }
+          } else if (isPathAllowed(item.path)) {
+            out.push({ ...item, domainId: domain.id, domainTitle: domain.title, domainAccent: domain.accent, sectionTitle: sec.title });
+          }
+        }
+      }
+      return out;
+    }
+
+    function getVisibleDomains() {
+      return NAV_DOMAINS.filter((d) => flattenDomainItems(d).length > 0);
+    }
+
+    function getAllAllowedItems() {
+      const all = [];
+      for (const d of getVisibleDomains()) all.push(...flattenDomainItems(d));
+      return all;
+    }
+
+    function findItemByPath(path) {
+      return getAllAllowedItems().find((i) => i.path === path) || getAllAllowedItems()[0];
+    }
+
+    function hydrateStaticIcons() {
+      document.querySelectorAll("[data-icon]").forEach((el) => {
+        el.innerHTML = iconSvg(el.getAttribute("data-icon"), el.getAttribute("data-size") || "");
+      });
+    }
+
+    function domainAccentVars(accentKey) {
+      const k = accentKey || "crimson";
+      return `--dom-accent: var(--accent-${k}); --dom-tint: var(--tint-${k});`;
+    }
+
+    /* ========================================================================
+       5. THEME & LOGO SYNC
+       ======================================================================== */
+    function applyTheme() {
+      const root = document.documentElement;
+      root.classList.remove("dark", "rail-contrast");
+      if (state.theme === "dark") root.classList.add("dark");
+      else if (state.theme === "contrast") root.classList.add("rail-contrast");
+
+      const useWhiteLogo = state.theme === "dark";
+      const src = useWhiteLogo ? "../../public/assets/Siplan_logo_branco.png" : "../../public/assets/Siplan_logo.png";
+
+      [["panelLogoImg", "panelWordmark"], ["singleLogoImg", "singleWordmark"]].forEach(([imgId, wmId]) => {
+        const img = document.getElementById(imgId);
+        const wm = document.getElementById(wmId);
+        if (!img || !wm) return;
+        img.style.display = "block";
+        wm.style.display = "none";
+        img.onerror = () => {
+          img.style.display = "none";
+          wm.style.display = "inline-block";
+        };
+        img.src = src;
+      });
+
+      const headerThemeBtn = document.getElementById("btnHeaderTheme");
+      if (headerThemeBtn) {
+        headerThemeBtn.innerHTML = iconSvg(state.theme === "dark" ? "sun" : "moon", "sm");
+      }
+    }
+
+    /* ========================================================================
+       6. RENDERERS — DUAL-RAIL (52+220=272px), UNIFIED FOOTER, 4-TIER HIERARCHY
+       ======================================================================== */
+    function renderRail() {
+      const railNav = document.getElementById("railNav");
+      const railUtils = document.getElementById("railUtils");
+      const railFooterProfile = document.getElementById("railFooterProfile");
+      const visible = getVisibleDomains();
+      const mainDomains = visible.filter((d) => !d.isAdminDomain);
+      const adminDomain = visible.find((d) => d.isAdminDomain);
+      const isCollapsed = state.viewMode === "collapsed";
+
+      railNav.innerHTML = `<div class="rail-active-indicator" id="railIndicator"></div>` + mainDomains.map((d) => {
+        const active = d.id === state.activeDomainId;
+        const hasAlert = d.id === "relacionamento" && isPathAllowed("/commercial/blockers");
+        return `
+          <button type="button"
+            class="rail-item ${active ? "active" : ""} ${!isCollapsed ? "show-tip" : ""}"
+            style="--item-accent: var(--accent-${d.accent});"
+            data-rail-domain="${d.id}"
+            data-tooltip="${d.title}"
+            aria-label="${d.title}"
+            aria-current="${active ? "true" : "false"}">
+            ${iconSvg(d.icon, "rail-ic")}
+            ${hasAlert ? '<span class="rail-alert-dot" aria-hidden="true"></span>' : ""}
+          </button>`;
+      }).join("");
+
+      railUtils.innerHTML = `
+        <button type="button" class="rail-item show-tip" id="railSearchBtn" data-tooltip="Busca rápida (Ctrl+K)" aria-label="Busca rápida">
+          ${iconSvg("search", "sm")}
+        </button>
+        ${adminDomain ? `
+          <button type="button"
+            class="rail-item ${state.activeDomainId === "admin" ? "active" : ""} ${!isCollapsed ? "show-tip" : ""}"
+            style="--item-accent: var(--accent-slate);"
+            data-rail-domain="admin"
+            data-tooltip="Administração (15 telas)"
+            aria-label="Administração">
+            ${iconSvg("shield", "sm")}
+          </button>` : ""}
+        ${isCollapsed ? `
+          <button type="button" class="rail-item show-tip" id="railExpandBtn" data-tooltip="Expandir painel (Ctrl+B)" aria-label="Expandir painel">
+            ${iconSvg("panelLeftOpen", "sm")}
+          </button>` : ""}
+      `;
+
+      // Unified Footer Left Half: THE SINGLE AVATAR
+      const prof = getProfile();
+      railFooterProfile.innerHTML = `
+        <button type="button" class="user-avatar" id="railProfileBtn" title="${prof.name} — ${prof.role}" aria-label="Abrir perfil de ${prof.name}">
+          ${prof.initials}
+          <span class="online-dot" aria-hidden="true"></span>
+        </button>
+      `;
+
+      document.querySelectorAll("[data-rail-domain]").forEach((btn) => {
+        const domainId = btn.getAttribute("data-rail-domain");
+        btn.addEventListener("click", () => {
+          state.activeDomainId = domainId;
+          if (state.viewMode === "collapsed") openFlyout(domainId, btn);
+          else hideFlyout();
+          renderAll();
+        });
+        btn.addEventListener("mouseenter", () => {
+          if (state.viewMode === "collapsed") {
+            clearTimeout(flyoutTimer);
+            openFlyout(domainId, btn);
+          }
+        });
+        btn.addEventListener("mouseleave", () => {
+          if (state.viewMode === "collapsed") scheduleCloseFlyout();
+        });
+      });
+
+      document.getElementById("railSearchBtn")?.addEventListener("click", openCommandPalette);
+      document.getElementById("railExpandBtn")?.addEventListener("click", toggleCollapse);
+      document.getElementById("railProfileBtn")?.addEventListener("click", toggleProfilePopover);
+
+      // Sync unified footer hover across rail + panel
+      railFooterProfile.onmouseenter = () => syncFooterHover(true);
+      railFooterProfile.onmouseleave = () => syncFooterHover(false);
+
+      // Sliding active indicator
+      requestAnimationFrame(() => {
+        const ind = document.getElementById("railIndicator");
+        const activeBtn = railNav.querySelector(".rail-item.active");
+        const activeDom = visible.find((d) => d.id === state.activeDomainId);
+        if (ind && activeBtn) {
+          const y = activeBtn.offsetTop + (activeBtn.offsetHeight - 20) / 2;
+          ind.style.opacity = "1";
+          ind.style.transform = `translateY(${y}px)`;
+          if (activeDom && state.theme !== "contrast") {
+            ind.style.backgroundColor = `var(--accent-${activeDom.accent})`;
+          } else {
+            ind.style.backgroundColor = "var(--active-bar)";
+          }
+        } else if (ind) {
+          ind.style.opacity = "0";
+        }
+      });
+    }
+
+    function syncFooterHover(on) {
+      document.getElementById("railFooterProfile")?.classList.toggle("footer-hover", on);
+      document.getElementById("panelFooter")?.classList.toggle("footer-hover", on);
+    }
+
+    function renderDirectItemHtml(item, opts = {}) {
+      const active = !opts.isPinnedCopy && item.path === state.activePath;
+      const pinned = state.pinnedPaths.includes(item.path);
+      const showBadge = item.badge && item.badge.tone !== "central";
+      const badgeHtml = showBadge
+        ? `<span class="nav-badge ${item.badge.tone || ""}">${item.badge.text}</span>`
+        : "";
+      const pinHtml = opts.hidePin ? "" : `
+        <span class="pin-btn ${pinned ? "pinned" : ""}" data-pin-path="${item.path}" title="${pinned ? "Desafixar" : "Fixar em Início"}" role="button" tabindex="0" aria-label="Fixar tela">
+          ${iconSvg("pin", "xs")}
+        </span>`;
+
+      if (opts.isSub) {
+        return `
+          <button type="button"
+            class="nav-item is-sub ${active ? "active" : ""}"
+            data-nav-path="${item.path}"
+            title="${item.fullTitle || item.title}"
+            aria-current="${active ? "page" : "false"}">
+            ${iconSvg(item.icon, "xs")}
+            <span class="nav-label">${item.title}</span>
+            ${badgeHtml}
+            ${pinHtml}
+          </button>`;
+      }
+
+      return `
+        <button type="button"
+          class="nav-item ${active ? "active" : ""} ${item.featured ? "featured-agenda" : ""}"
+          data-nav-path="${item.path}"
+          title="${item.fullTitle || item.title}"
+          aria-current="${active ? "page" : "false"}">
+          <span class="item-icon-badge">${iconSvg(item.icon, "xs")}</span>
+          <span class="nav-label">${item.title}</span>
+          ${badgeHtml}
+          ${pinHtml}
+        </button>`;
+    }
+
+    function renderTreeGroupHtml(group, opts = {}) {
+      const visibleChildren = group.children.filter((c) => isPathAllowed(c.path));
+      if (visibleChildren.length === 0) return "";
+      const hasActive = visibleChildren.some((c) => c.path === state.activePath);
+      const isClosed = state.closedGroups.has(group.groupId) && !hasActive;
+
+      return `
+        <div class="tree-group">
+          <button type="button" class="nav-item is-folder" data-toggle-group="${group.groupId}" aria-expanded="${!isClosed}">
+            <span class="item-icon-badge">${iconSvg(group.icon, "xs")}</span>
+            <span class="nav-label">${group.title}</span>
+            <span class="nav-badge">${visibleChildren.length}</span>
+            <span class="chev ${isClosed ? "is-closed-chev" : ""}">${iconSvg("chevronDown", "xs")}</span>
+          </button>
+          <div class="accordion-body ${isClosed ? "is-closed" : ""}">
+            <div class="accordion-inner">
+              <div class="tree-children ${hasActive ? "has-active" : ""}">
+                ${visibleChildren.map((ch) => renderDirectItemHtml(ch, { isSub: true, hidePin: opts.hidePin })).join("")}
+              </div>
+            </div>
+          </div>
+        </div>`;
+    }
+
+    function renderDomainSectionsHtml(domain, opts = {}) {
+      let html = "";
+
+      if (domain.id === "workspace" && !opts.skipPinned) {
+        const pinnedItems = state.pinnedPaths
+          .map((p) => findItemByPath(p))
+          .filter((item, idx, arr) => item && isPathAllowed(item.path) && arr.findIndex((x) => x.path === item.path) === idx);
+        if (pinnedItems.length > 0) {
+          html += `
+            <div class="nav-section">
+              <div class="cat-header">
+                <span class="cat-label"><span class="cat-dot"></span>Fixados</span>
+                <span class="nav-badge">${pinnedItems.length}</span>
+              </div>
+              ${pinnedItems.map((item) => renderDirectItemHtml(item, { ...opts, isPinnedCopy: state.layout === "single" })).join("")}
+            </div>`;
+        }
+      }
+
+      for (const sec of domain.sections) {
+        const rendered = sec.items.map((item) => {
+          if (item.isGroup) return renderTreeGroupHtml(item, opts);
+          if (!isPathAllowed(item.path)) return "";
+          return renderDirectItemHtml(item, opts);
+        }).filter(Boolean);
+
+        if (rendered.length === 0) continue;
+
+        html += `
+          <div class="nav-section">
+            <div class="cat-header">
+              <span class="cat-label"><span class="cat-dot"></span>${sec.title}</span>
+            </div>
+            ${rendered.join("")}
+          </div>`;
+      }
+
+      return html;
+    }
+
+    function renderContextPanel() {
+      const panel = document.getElementById("contextPanel");
+      const banner = document.getElementById("panelDomainBanner");
+      const scroll = document.getElementById("panelScroll");
+      const footer = document.getElementById("panelFooter");
+
+      panel.classList.toggle("collapsed", state.viewMode === "collapsed");
+
+      const visible = getVisibleDomains();
+      let domain = visible.find((d) => d.id === state.activeDomainId);
+      if (!domain) {
+        domain = visible[0];
+        state.activeDomainId = domain.id;
+      }
+
+      panel.setAttribute("style", domainAccentVars(domain.accent));
+
+      const totalCount = flattenDomainItems(domain).length;
+      banner.innerHTML = `
+        <div class="domain-title-wrap">
+          <span class="domain-icon-tile">${iconSvg(domain.icon, "xs")}</span>
+          <span class="domain-title-text">${domain.title}</span>
+        </div>
+        <span class="domain-count-pill">${totalCount}</span>
+      `;
+
+      scroll.innerHTML = `<div class="panel-animate">${renderDomainSectionsHtml(domain)}</div>`;
+
+      // Unified Footer Right Half — NO duplicate avatar!
+      const prof = getProfile();
+      const dots = prof.systems.map((s) => `<span class="sys-dot ${s}" title="Orion ${s.toUpperCase()}"></span>`).join("");
+      const legacy = prof.legacyCount > 0 ? `<span class="sys-legacy">+${prof.legacyCount}L</span>` : "";
+
+      footer.innerHTML = `
+        <button type="button" class="profile-text-btn" data-open-profile="true" aria-label="Abrir perfil de ${prof.name}">
+          <div class="profile-name">${prof.name}</div>
+          <div class="profile-role-row">
+            <span class="profile-role">${prof.role}</span>
+            <span class="sys-dots">${dots}${legacy}</span>
+          </div>
+        </button>
+        <button type="button" class="icon-btn" style="color:hsl(var(--destructive));" title="Sair (simulação)" aria-label="Sair">
+          ${iconSvg("logOut", "sm")}
+        </button>
+      `;
+      footer.onmouseenter = () => syncFooterHover(true);
+      footer.onmouseleave = () => syncFooterHover(false);
+
+      bindNavInteractions(panel);
+    }
+
+    function renderSingleFooterHtml(isCollapsed) {
+      const prof = getProfile();
+      if (isCollapsed) {
+        return `<button type="button" class="user-avatar" style="margin:0 auto;" data-open-profile="true" aria-label="Abrir perfil">${prof.initials}<span class="online-dot"></span></button>`;
+      }
+      const dots = prof.systems.map((s) => `<span class="sys-dot ${s}" title="Orion ${s.toUpperCase()}"></span>`).join("");
+      const legacy = prof.legacyCount > 0 ? `<span class="sys-legacy">+${prof.legacyCount}L</span>` : "";
+      return `
+        <button type="button" style="display:flex;align-items:center;gap:8px;flex:1;min-width:0;text-align:left;" data-open-profile="true">
+          <span class="user-avatar">${prof.initials}<span class="online-dot"></span></span>
+          <span class="profile-text-btn">
+            <span class="profile-name">${prof.name}</span>
+            <span class="profile-role-row">
+              <span class="profile-role">${prof.role}</span>
+              <span class="sys-dots">${dots}${legacy}</span>
+            </span>
+          </span>
+        </button>
+        <button type="button" class="icon-btn" style="color:hsl(var(--destructive));" title="Sair (simulação)" aria-label="Sair">
+          ${iconSvg("logOut", "sm")}
+        </button>
+      `;
+    }
+
+    function renderSingleSidebar() {
+      const single = document.getElementById("sidebarSingle");
+      const scroll = document.getElementById("singleScroll");
+      const footer = document.getElementById("singleFooter");
+      const isCollapsed = state.viewMode === "collapsed";
+
+      single.classList.toggle("collapsed", isCollapsed);
+      const collapseBtn = document.getElementById("btnCollapseSingle");
+      if (collapseBtn) collapseBtn.innerHTML = iconSvg(isCollapsed ? "panelLeftOpen" : "panelLeftClose", "sm");
+
+      const visible = getVisibleDomains();
+      if (isCollapsed) {
+        scroll.innerHTML = visible.map((d) => {
+          const active = d.id === state.activeDomainId;
+          return `
+            <button type="button"
+              class="rail-item single-icon-only ${active ? "active" : ""}"
+              style="--item-accent: var(--accent-${d.accent});"
+              data-single-flyout="${d.id}"
+              title="${d.title}"
+              aria-label="${d.title}">
+              ${iconSvg(d.icon, "rail-ic")}
+            </button>`;
+        }).join("");
+
+        scroll.querySelectorAll("[data-single-flyout]").forEach((btn) => {
+          const domainId = btn.getAttribute("data-single-flyout");
+          btn.addEventListener("click", () => openFlyout(domainId, btn));
+          btn.addEventListener("mouseenter", () => {
+            clearTimeout(flyoutTimer);
+            openFlyout(domainId, btn);
+          });
+          btn.addEventListener("mouseleave", scheduleCloseFlyout);
+        });
+      } else {
+        scroll.innerHTML = visible.map((d, idx) => `
+          <div style="${domainAccentVars(d.accent)} ${idx > 0 ? "margin-top:12px;padding-top:10px;border-top:1px solid var(--sidebar-divider);" : ""}">
+            <div class="cat-header" style="padding-bottom:4px;">
+              <span class="cat-label" style="color:var(--dom-accent);">${iconSvg(d.icon, "xs")}${d.title}</span>
+              <span class="domain-count-pill">${flattenDomainItems(d).length}</span>
+            </div>
+            ${renderDomainSectionsHtml(d, { skipPinned: d.id !== "workspace" })}
+          </div>
+        `).join("");
+        bindNavInteractions(single);
+      }
+
+      footer.innerHTML = renderSingleFooterHtml(isCollapsed);
+      footer.querySelectorAll("[data-open-profile]").forEach((b) => b.addEventListener("click", toggleProfilePopover));
+    }
+
+    function openFlyout(domainId, anchorEl) {
+      const pop = document.getElementById("flyoutPopover");
+      const domain = getVisibleDomains().find((d) => d.id === domainId);
+      if (!domain || !pop) return;
+
+      state.flyoutDomainId = domainId;
+      pop.setAttribute("style", domainAccentVars(domain.accent));
+      pop.innerHTML = `
+        <div class="flyout-head">
+          <span class="domain-title-wrap">
+            <span class="domain-icon-tile">${iconSvg(domain.icon, "xs")}</span>
+            <span>${domain.title}</span>
+          </span>
+          <span class="domain-count-pill">${flattenDomainItems(domain).length}</span>
+        </div>
+        <div>${renderDomainSectionsHtml(domain, { hidePin: true })}</div>
+      `;
+
+      const maxH = Math.max(240, window.innerHeight - 68);
+      pop.style.maxHeight = `${maxH}px`;
+      pop.style.left = state.layout === "dual" ? "58px" : "60px";
+      pop.classList.add("open");
+
+      const rect = anchorEl.getBoundingClientRect();
+      const popH = Math.min(pop.scrollHeight + 4, maxH);
+      const topPos = Math.max(52, Math.min(rect.top - 6, window.innerHeight - popH - 14));
+      pop.style.top = `${topPos}px`;
+
+      bindNavInteractions(pop);
+    }
+
+    function scheduleCloseFlyout() {
+      clearTimeout(flyoutTimer);
+      flyoutTimer = setTimeout(hideFlyout, 210);
+    }
+
+    function hideFlyout() {
+      const pop = document.getElementById("flyoutPopover");
+      if (pop) pop.classList.remove("open");
+      state.flyoutDomainId = null;
+    }
+
+    function bindNavInteractions(container) {
+      container.querySelectorAll("[data-nav-path]").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          if (e.target.closest("[data-pin-path]")) return;
+          navigateTo(btn.getAttribute("data-nav-path"));
+        });
+      });
+      container.querySelectorAll("[data-pin-path]").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const path = btn.getAttribute("data-pin-path");
+          const idx = state.pinnedPaths.indexOf(path);
+          if (idx >= 0) state.pinnedPaths.splice(idx, 1);
+          else state.pinnedPaths.unshift(path);
+          renderAll();
+        });
+      });
+      container.querySelectorAll("[data-toggle-group]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const key = btn.getAttribute("data-toggle-group");
+          if (state.closedGroups.has(key)) state.closedGroups.delete(key);
+          else state.closedGroups.add(key);
+          renderAll();
+        });
+      });
+      container.querySelectorAll("[data-open-profile]").forEach((btn) => {
+        btn.addEventListener("click", toggleProfilePopover);
+      });
+    }
+
+    /* ========================================================================
+       7. NAVIGATION, PREVIEW CANVAS & MOBILE PWA
+       ======================================================================== */
+    function navigateTo(path) {
+      const item = findItemByPath(path);
+      if (!item) return;
+      state.activePath = item.path;
+      state.activeDomainId = item.domainId;
+      state.mobileDrawerOpen = false;
+      hideFlyout();
+      closeCommandPalette();
+      renderAll();
+    }
+
+    function renderPreviewCanvas() {
+      const item = findItemByPath(state.activePath);
+      const visibleDomains = getVisibleDomains();
+      const totalAllowed = getAllAllowedItems().length;
+      const domain = visibleDomains.find((d) => d.id === item.domainId);
+
+      const bc = document.getElementById("breadcrumbs");
+      bc.innerHTML = `
+        <button type="button" data-nav-path="/" style="display:inline-flex;align-items:center;" title="Início">${iconSvg("home", "xs")}</button>
+        ${iconSvg("chevronRight", "xs")}
+        <span>${item.domainTitle}</span>
+        ${iconSvg("chevronRight", "xs")}
+        <span style="opacity:0.8;">${item.sectionTitle}</span>
+        ${iconSvg("chevronRight", "xs")}
+        <span class="crumb-current">${item.fullTitle || item.title}</span>
+      `;
+      bc.querySelectorAll("[data-nav-path]").forEach((b) => b.addEventListener("click", () => navigateTo(b.getAttribute("data-nav-path"))));
+
+      const ctxBtn = document.getElementById("headerContextBtn");
+      const domainItems = flattenDomainItems(domain);
+      const overviewItem = domainItems.find((i) => i.isOverview);
+      if (overviewItem && overviewItem.path !== item.path) {
+        ctxBtn.style.display = "inline-flex";
+        ctxBtn.innerHTML = `${iconSvg(domain.icon, "xs")}<span>Visão geral · ${domain.shortTitle}</span>${iconSvg("arrowRight", "xs")}`;
+        ctxBtn.onclick = () => navigateTo(overviewItem.path);
+      } else {
+        ctxBtn.style.display = "none";
+      }
+
+      const siblingTiles = item.isOverview
+        ? domainItems.filter((x) => x.path !== item.path).slice(0, 9)
+        : [];
+
+      const main = document.getElementById("mainPreview");
+      main.innerHTML = `
+        <div class="preview-container panel-animate" style="${domainAccentVars(domain.accent)}">
+          <section class="hero-card">
+            <div class="hero-badges">
+              <span class="tag-pill primary">${iconSvg(domain.icon, "xs")}${item.domainTitle}</span>
+              <span class="tag-pill">${item.sectionTitle}</span>
+              <span class="tag-pill mono">${item.path}</span>
+              <span class="tag-pill mono">RBAC: ${item.permissionKey}</span>
+            </div>
+            <h1 class="hero-title">${item.fullTitle || item.title}</h1>
+            <p class="hero-desc">${item.description}</p>
+          </section>
+
+          <section class="kpi-grid">
+            <div class="kpi-card">
+              <div class="kpi-label">Largura Ocupada</div>
+              <div class="kpi-value">${state.layout === "dual" ? (state.viewMode === "collapsed" ? "52px" : "272px") : (state.viewMode === "collapsed" ? "54px" : "248px")}</div>
+              <div class="kpi-sub">Atual em produção: 288px / 80px</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Macro-Domínios</div>
+              <div class="kpi-value">${visibleDomains.length}</div>
+              <div class="kpi-sub">Antes: 14 grupos planos</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Telas Visíveis</div>
+              <div class="kpi-value">${totalAllowed}</div>
+              <div class="kpi-sub">de 76 rotas reais (RBAC)</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Hierarquia Visual</div>
+              <div class="kpi-value">4 Níveis</div>
+              <div class="kpi-sub">Domínio · Categoria · Menu · Submenu</div>
+            </div>
+          </section>
+
+          <section class="compare-grid">
+            <div class="info-card">
+              <h3>${iconSvg("history", "sm")}Onde ficava (Sidebar Atual)</h3>
+              <ul class="info-list">
+                <li><strong>Grupo antigo:</strong> ${item.oldModule}</li>
+                <li><strong>Largura antiga:</strong> 288px expandida / 80px colapsada sem flyout.</li>
+                <li><strong>Dor visual:</strong> 14 grupos planos, mesma cor/peso entre menus, submenus e ícones.</li>
+              </ul>
+            </div>
+            <div class="info-card">
+              <h3>${iconSvg("sparkles", "sm")}Como fica (v2 Reformulada)</h3>
+              <ul class="info-list">
+                <li><strong>Localização:</strong> ${item.domainTitle} → ${item.sectionTitle}</li>
+                <li><strong>Equipes usuárias:</strong> ${item.teams.join(", ")}</li>
+                <li><strong>Destaques v2:</strong> 272px compacta, rodapé unificado sem duplicação, zero popup intrusivo e 4 níveis nítidos de cor/tipografia.</li>
+              </ul>
+            </div>
+          </section>
+
+          ${siblingTiles.length > 0 ? `
+            <section>
+              <div style="margin-bottom:9px;">
+                <h2 style="margin:0;font-size:14.5px;font-weight:700;">Áreas do módulo (Preview ModuleOverview)</h2>
+              </div>
+              <div class="overview-cards-grid">
+                ${siblingTiles.map((t) => `
+                  <button type="button" class="overview-tile" data-nav-path="${t.path}">
+                    <div class="overview-tile-icon">${iconSvg(t.icon, "sm")}</div>
+                    <div style="min-width:0;">
+                      <div class="overview-tile-title">${t.fullTitle || t.title}</div>
+                      <div class="overview-tile-desc">${t.description}</div>
+                    </div>
+                  </button>
+                `).join("")}
+              </div>
+            </section>` : ""}
+        </div>
+      `;
+
+      main.querySelectorAll("[data-nav-path]").forEach((btn) => {
+        btn.addEventListener("click", () => navigateTo(btn.getAttribute("data-nav-path")));
+      });
+    }
+
+    function renderMobileSimulator() {
+      const item = findItemByPath(state.activePath);
+      const visible = getVisibleDomains();
+      let domain = visible.find((d) => d.id === state.activeDomainId) || visible[0];
+
+      document.getElementById("mobileHeaderTitle").textContent = item.fullTitle || item.title;
+      document.getElementById("mobileHeaderSub").textContent = `${item.domainTitle} · ${item.path}`;
+
+      const content = document.getElementById("mobileContent");
+      content.innerHTML = `
+        <div class="hero-card" style="padding:13px 14px;margin-bottom:10px;">
+          <div class="hero-badges" style="margin-bottom:6px;">
+            <span class="tag-pill primary">${item.domainTitle}</span>
+            <span class="tag-pill mono">${item.path}</span>
+          </div>
+          <h2 style="margin:0;font-size:16px;font-weight:800;">${item.fullTitle || item.title}</h2>
+          <p style="margin:5px 0 0;font-size:11.5px;color:hsl(var(--muted-foreground));line-height:1.45;">${item.description}</p>
+        </div>
+        <button type="button" class="header-pill-btn" id="btnMobileOpenMenuInline" style="width:100%;height:42px;justify-content:center;background:hsl(var(--primary));color:#fff;border-color:hsl(var(--primary));">
+          Abrir Menu Mobile (Drawer)
+        </button>
+      `;
+      document.getElementById("btnMobileOpenMenuInline")?.addEventListener("click", () => {
+        state.mobileDrawerOpen = true;
+        renderMobileSimulator();
+      });
+
+      const drawer = document.getElementById("mobileDrawer");
+      drawer.classList.toggle("open", state.mobileDrawerOpen);
+      drawer.setAttribute("style", domainAccentVars(domain.accent));
+      document.getElementById("mobileDrawerBackdrop").classList.toggle("open", state.mobileDrawerOpen);
+
+      const chips = document.getElementById("mobileDomainChips");
+      chips.innerHTML = visible.map((d) => `
+        <button type="button" class="domain-chip ${d.id === domain.id ? "active" : ""}" data-mobile-domain="${d.id}">
+          ${iconSvg(d.icon, "xs")}
+          <span>${d.shortTitle}</span>
+        </button>
+      `).join("");
+      chips.querySelectorAll("[data-mobile-domain]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.activeDomainId = btn.getAttribute("data-mobile-domain");
+          renderMobileSimulator();
+        });
+      });
+
+      const drawerScroll = document.getElementById("mobileDrawerScroll");
+      drawerScroll.innerHTML = renderDomainSectionsHtml(domain, { hidePin: true });
+      bindNavInteractions(drawerScroll);
+
+      const drawerFooter = document.getElementById("mobileDrawerFooter");
+      drawerFooter.innerHTML = renderSingleFooterHtml(false);
+      drawerFooter.querySelectorAll("[data-open-profile]").forEach((b) => b.addEventListener("click", toggleProfilePopover));
+
+      const bottomBar = document.getElementById("phoneBottomBar");
+      bottomBar.classList.toggle("hidden", !state.mobileBottomBar);
+      bottomBar.querySelectorAll("[data-mobile-route]").forEach((btn) => {
+        btn.classList.toggle("active", state.activePath === btn.getAttribute("data-mobile-route"));
+      });
+    }
+
+    /* ========================================================================
+       8. COMMAND PALETTE & PROFILE POPOVER
+       ======================================================================== */
+    function openCommandPalette() {
+      state.cmdOpen = true;
+      state.cmdIndex = 0;
+      const backdrop = document.getElementById("cmdBackdrop");
+      const input = document.getElementById("cmdInput");
+      backdrop.classList.add("open");
+      input.value = "";
+      renderCommandResults("");
+      setTimeout(() => input.focus(), 30);
+    }
+
+    function closeCommandPalette() {
+      state.cmdOpen = false;
+      document.getElementById("cmdBackdrop").classList.remove("open");
+    }
+
+    function getFilteredCommandItems(query) {
+      const q = (query || "").trim().toLowerCase();
+      const all = getAllAllowedItems();
+      if (!q) return all.slice(0, 18);
+      return all.filter((item) => {
+        const hay = `${item.title} ${item.fullTitle || ""} ${item.path} ${item.domainTitle} ${item.sectionTitle} ${item.oldModule} ${item.description} ${item.keywords || ""}`.toLowerCase();
+        return hay.includes(q);
+      });
+    }
+
+    function renderCommandResults(query) {
+      const items = getFilteredCommandItems(query);
+      if (state.cmdIndex >= items.length) state.cmdIndex = 0;
+      const box = document.getElementById("cmdResults");
+      document.getElementById("cmdCountLabel").textContent = `${items.length} ${items.length === 1 ? "tela" : "telas"}`;
+
+      if (items.length === 0) {
+        box.innerHTML = `<div style="padding:26px;text-align:center;font-size:12.5px;color:var(--cat-text);">Nenhuma tela encontrada para "${query}" no perfil atual.</div>`;
+        return;
+      }
+
+      box.innerHTML = items.map((item, idx) => `
+        <button type="button" class="cmd-item ${idx === state.cmdIndex ? "selected" : ""}" data-cmd-path="${item.path}" data-cmd-idx="${idx}">
+          <div class="cmd-item-icon">${iconSvg(item.icon, "xs")}</div>
+          <div style="flex:1;min-width:0;">
+            <div style="font-size:12.5px;font-weight:700;display:flex;align-items:center;gap:6px;">
+              <span>${item.fullTitle || item.title}</span>
+              <span class="nav-badge">${item.domainTitle}</span>
+            </div>
+            <div style="font-size:11px;color:var(--cat-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px;">
+              ${item.path} · ${item.description}
+            </div>
+          </div>
+          ${iconSvg("chevronRight", "xs")}
+        </button>
+      `).join("");
+
+      box.querySelectorAll("[data-cmd-path]").forEach((btn) => {
+        btn.addEventListener("click", () => navigateTo(btn.getAttribute("data-cmd-path")));
+        btn.addEventListener("mouseenter", () => {
+          state.cmdIndex = Number(btn.getAttribute("data-cmd-idx"));
+          box.querySelectorAll(".cmd-item").forEach((el, i) => el.classList.toggle("selected", i === state.cmdIndex));
+        });
+      });
+    }
+
+    function toggleProfilePopover(e) {
+      if (e) e.stopPropagation();
+      state.profileOpen = !state.profileOpen;
+      const pop = document.getElementById("profilePopover");
+      if (!state.profileOpen) {
+        pop.classList.remove("open");
+        return;
+      }
+      const prof = getProfile();
+      pop.innerHTML = `
+        <div style="display:flex;align-items:center;gap:10px;padding-bottom:10px;border-bottom:1px solid hsl(var(--border));">
+          <div class="user-avatar" style="width:36px;height:36px;">${prof.initials}</div>
+          <div style="min-width:0;flex:1;">
+            <div style="font-size:13px;font-weight:700;">${prof.name}</div>
+            <div style="font-size:11px;color:var(--cat-text);">${prof.email}</div>
+          </div>
+          <button type="button" class="icon-btn" id="btnCloseProfilePop">${iconSvg("x", "sm")}</button>
+        </div>
+        <div style="padding:10px 0;border-bottom:1px solid hsl(var(--border));">
+          <div style="font-size:10px;font-weight:700;text-transform:uppercase;color:var(--cat-text);margin-bottom:6px;">Papel &amp; Sistemas Orion</div>
+          <div style="display:flex;flex-wrap:wrap;gap:5px;">
+            <span class="tag-pill primary">${prof.role}</span>
+            ${prof.systems.map((s) => `<span class="tag-pill"><span class="sys-dot ${s}"></span>Orion ${s.toUpperCase()}</span>`).join("")}
+            ${prof.legacyCount > 0 ? `<span class="tag-pill">+${prof.legacyCount} Legados</span>` : ""}
+          </div>
+        </div>
+        <div style="padding-top:9px;display:flex;flex-direction:column;gap:6px;">
+          ${prof.isAdmin ? `<button type="button" class="header-pill-btn" style="justify-content:center;" id="btnGoAdminFromProfile">${iconSvg("shield", "xs")}Painel Administrativo (15 telas)</button>` : ""}
+          <button type="button" class="header-pill-btn" style="justify-content:center;" id="btnCycleThemeFromProfile">${iconSvg(state.theme === "dark" ? "sun" : "moon", "xs")}Alternar Tema Visual</button>
+        </div>
+      `;
+      pop.classList.add("open");
+      document.getElementById("btnCloseProfilePop")?.addEventListener("click", () => {
+        state.profileOpen = false;
+        pop.classList.remove("open");
+      });
+      document.getElementById("btnGoAdminFromProfile")?.addEventListener("click", () => {
+        state.profileOpen = false;
+        pop.classList.remove("open");
+        navigateTo("/admin");
+      });
+      document.getElementById("btnCycleThemeFromProfile")?.addEventListener("click", cycleTheme);
+    }
+
+    /* ========================================================================
+       9. MASTER RENDER & WIRING
+       ======================================================================== */
+    function toggleCollapse() {
+      if (state.viewMode === "mobile") return;
+      state.viewMode = state.viewMode === "collapsed" ? "desktop" : "collapsed";
+      hideFlyout();
+      renderAll();
+    }
+
+    function cycleTheme() {
+      const order = ["dark", "light", "contrast"];
+      state.theme = order[(order.indexOf(state.theme) + 1) % order.length];
+      renderAll();
+    }
+
+    function updateWidthMeter() {
+      const meter = document.getElementById("widthMeter");
+      if (!meter) return;
+      if (state.viewMode === "mobile") {
+        meter.textContent = "Mobile PWA: 375px";
+      } else if (state.layout === "dual") {
+        meter.textContent = state.viewMode === "collapsed"
+          ? "Largura: 52px (vs. 80px atual)"
+          : "Largura: 272px (vs. 288px atual)";
+      } else {
+        meter.textContent = state.viewMode === "collapsed"
+          ? "Largura: 54px (vs. 80px atual)"
+          : "Largura: 248px (vs. 288px atual)";
+      }
+    }
+
+    function renderAll() {
+      applyTheme();
+      updateWidthMeter();
+
+      document.querySelectorAll("[data-layout]").forEach((b) => b.classList.toggle("active", b.getAttribute("data-layout") === state.layout));
+      document.querySelectorAll("[data-theme]").forEach((b) => b.classList.toggle("active", b.getAttribute("data-theme") === state.theme));
+      document.querySelectorAll("[data-view]").forEach((b) => b.classList.toggle("active", b.getAttribute("data-view") === state.viewMode));
+      document.getElementById("profileSelect").value = state.profileId;
+
+      const isMobile = state.viewMode === "mobile";
+      document.getElementById("desktopShell").classList.toggle("hidden", isMobile);
+      document.getElementById("mobileStage").classList.toggle("active", isMobile);
+      const bottomToggle = document.getElementById("btnToggleBottomBar");
+      bottomToggle.style.display = isMobile ? "inline-flex" : "none";
+      bottomToggle.textContent = `Bottom Bar: ${state.mobileBottomBar ? "ON" : "OFF"}`;
+
+      document.getElementById("sidebarDual").style.display = state.layout === "dual" ? "flex" : "none";
+      document.getElementById("sidebarSingle").style.display = state.layout === "single" ? "flex" : "none";
+
+      if (!isPathAllowed(state.activePath)) {
+        const first = getAllAllowedItems()[0];
+        state.activePath = first.path;
+        state.activeDomainId = first.domainId;
+      }
+
+      if (state.layout === "dual") {
+        renderRail();
+        renderContextPanel();
+      } else {
+        renderSingleSidebar();
+      }
+
+      renderPreviewCanvas();
+      if (isMobile) renderMobileSimulator();
+    }
+
+    document.querySelectorAll("[data-layout]").forEach((btn) => {
+      btn.addEventListener("click", () => { state.layout = btn.getAttribute("data-layout"); hideFlyout(); renderAll(); });
+    });
+    document.querySelectorAll("[data-theme]").forEach((btn) => {
+      btn.addEventListener("click", () => { state.theme = btn.getAttribute("data-theme"); renderAll(); });
+    });
+    document.querySelectorAll("[data-view]").forEach((btn) => {
+      btn.addEventListener("click", () => { state.viewMode = btn.getAttribute("data-view"); hideFlyout(); renderAll(); });
+    });
+    document.getElementById("profileSelect").addEventListener("change", (e) => {
+      state.profileId = e.target.value;
+      state.profileOpen = false;
+      document.getElementById("profilePopover").classList.remove("open");
+      renderAll();
+    });
+    document.getElementById("btnToggleProtoBar").addEventListener("click", () => {
+      const bar = document.getElementById("protoBar");
+      const stage = document.getElementById("stageWrapper");
+      const collapsed = bar.classList.toggle("collapsed");
+      stage.classList.toggle("bar-collapsed", collapsed);
+      document.getElementById("btnToggleProtoBar").textContent = collapsed ? "Mostrar controles" : "Ocultar barra";
+    });
+    document.getElementById("btnToggleBottomBar").addEventListener("click", () => {
+      state.mobileBottomBar = !state.mobileBottomBar;
+      renderAll();
+    });
+
+    document.getElementById("railBrandBtn").addEventListener("click", () => navigateTo("/"));
+    document.getElementById("panelSearchTrigger").addEventListener("click", openCommandPalette);
+    document.getElementById("singleSearchTrigger").addEventListener("click", openCommandPalette);
+    document.getElementById("btnHeaderSearch").addEventListener("click", openCommandPalette);
+    document.getElementById("btnMobileSearch").addEventListener("click", openCommandPalette);
+    document.getElementById("btnBottomSearch").addEventListener("click", openCommandPalette);
+    document.getElementById("btnCollapsePanel").addEventListener("click", toggleCollapse);
+    document.getElementById("btnCollapseSingle").addEventListener("click", toggleCollapse);
+    document.getElementById("btnHeaderTheme").addEventListener("click", cycleTheme);
+    document.getElementById("btnHeaderNotif").addEventListener("click", () => navigateTo("/atualizacoes/inicio"));
+
+    document.getElementById("btnOpenMobileDrawer").addEventListener("click", () => { state.mobileDrawerOpen = true; renderMobileSimulator(); });
+    document.getElementById("btnBottomMenu").addEventListener("click", () => { state.mobileDrawerOpen = true; renderMobileSimulator(); });
+    document.getElementById("btnCloseMobileDrawer").addEventListener("click", () => { state.mobileDrawerOpen = false; renderMobileSimulator(); });
+    document.getElementById("mobileDrawerBackdrop").addEventListener("click", () => { state.mobileDrawerOpen = false; renderMobileSimulator(); });
+    document.querySelectorAll("[data-mobile-route]").forEach((btn) => {
+      btn.addEventListener("click", () => navigateTo(btn.getAttribute("data-mobile-route")));
+    });
+
+    const flyoutEl = document.getElementById("flyoutPopover");
+    flyoutEl.addEventListener("mouseenter", () => clearTimeout(flyoutTimer));
+    flyoutEl.addEventListener("mouseleave", scheduleCloseFlyout);
+
+    const cmdBackdrop = document.getElementById("cmdBackdrop");
+    const cmdInput = document.getElementById("cmdInput");
+    cmdBackdrop.addEventListener("click", (e) => { if (e.target === cmdBackdrop) closeCommandPalette(); });
+    cmdInput.addEventListener("input", () => { state.cmdIndex = 0; renderCommandResults(cmdInput.value); });
+
+    window.addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        if (state.cmdOpen) closeCommandPalette(); else openCommandPalette();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b") {
+        e.preventDefault();
+        toggleCollapse();
+        return;
+      }
+      if (e.key === "Escape") {
+        if (state.cmdOpen) closeCommandPalette();
+        if (state.profileOpen) { state.profileOpen = false; document.getElementById("profilePopover").classList.remove("open"); }
+        if (state.mobileDrawerOpen) { state.mobileDrawerOpen = false; renderMobileSimulator(); }
+        hideFlyout();
+        return;
+      }
+      if (state.cmdOpen) {
+        const items = getFilteredCommandItems(cmdInput.value);
+        if (items.length === 0) return;
+        if (e.key === "ArrowDown") {
+          e.preventDefault();
+          state.cmdIndex = (state.cmdIndex + 1) % items.length;
+          renderCommandResults(cmdInput.value);
+        } else if (e.key === "ArrowUp") {
+          e.preventDefault();
+          state.cmdIndex = (state.cmdIndex - 1 + items.length) % items.length;
+          renderCommandResults(cmdInput.value);
+        } else if (e.key === "Enter") {
+          e.preventDefault();
+          navigateTo(items[state.cmdIndex].path);
+        }
+      }
+    });
+
+    window.addEventListener("click", (e) => {
+      if (state.profileOpen && !e.target.closest("#profilePopover") && !e.target.closest("[data-open-profile]") && !e.target.closest("#railProfileBtn")) {
+        state.profileOpen = false;
+        document.getElementById("profilePopover").classList.remove("open");
+      }
+    });
+
+    hydrateStaticIcons();
+    renderAll();
+  </script>
+</body>
+</html>

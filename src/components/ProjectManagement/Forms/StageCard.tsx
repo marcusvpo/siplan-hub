@@ -52,6 +52,7 @@ interface StageCardProps {
 
   // Habilitam "Melhorar texto com IA" no campo unico de Observacoes (etapas 1-6).
   projectId?: string;
+  systemType?: string;
   requestedBy?: string;
 
   // Conteudo renderizado logo abaixo de "Observacoes & Detalhes"
@@ -95,6 +96,7 @@ export function StageCard({
   automationNotice,
   observationsSlot,
   projectId,
+  systemType,
   requestedBy,
   afterObservations,
   beforeObservations,
@@ -366,6 +368,15 @@ export function StageCard({
                 value={responsible}
                 onChange={(v) => onUpdate({ responsible: v })}
                 disabled={!canEditProjects}
+                stageContext={
+                  id === "infra" ||
+                  id === "adherence" ||
+                  id === "conversion" ||
+                  id === "environment" ||
+                  id === "post"
+                    ? { role: id, systemType }
+                    : undefined
+                }
                 className="h-9 border border-input bg-background text-foreground hover:bg-neutral-50/50 dark:hover:bg-neutral-900/50 focus-visible:ring-1 focus-visible:ring-ring text-xs"
               />
             </div>

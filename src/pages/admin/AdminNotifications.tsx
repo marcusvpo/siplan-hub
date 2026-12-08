@@ -18,14 +18,16 @@ import {
   Database,
   CalendarClock,
   ExternalLink,
+  SlidersHorizontal,
 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useNotifications } from "@/hooks/useNotifications";
+import { NotificationRoutingRulesTab } from "@/components/Admin/NotificationRoutingRulesTab";
 import { formatDistanceToNow, format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { cn } from "@/lib/utils";
@@ -153,6 +155,20 @@ export default function AdminNotifications() {
         </div>
       </div>
 
+      {/* Abas principais: Histórico vs. Motor de Regras de Disparo */}
+      <Tabs defaultValue="history" className="space-y-4">
+        <TabsList className="grid w-full grid-cols-2 sm:w-auto sm:inline-grid">
+          <TabsTrigger value="history" className="gap-1.5 text-xs sm:text-sm">
+            <BellRing className="h-4 w-4" />
+            Histórico & Monitoramento
+          </TabsTrigger>
+          <TabsTrigger value="routing-rules" className="gap-1.5 text-xs sm:text-sm">
+            <SlidersHorizontal className="h-4 w-4" />
+            Regras de Disparo (E-mail & Sino)
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="history" className="space-y-6">
       {/* Cards de Indicadores / KPIs */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:gap-4">
         <Card className="bg-card">
@@ -202,7 +218,7 @@ export default function AdminNotifications() {
             </CardTitle>
           </CardHeader>
           <CardContent className="p-4 pt-0">
-            <div className="text-[11px] text-muted-foreground">Etapa 3 (Ademar, Luciane, Hugo)</div>
+            <div className="text-[11px] text-muted-foreground">Etapa 3 (Equipe de Conversão)</div>
           </CardContent>
         </Card>
       </div>
@@ -405,6 +421,12 @@ export default function AdminNotifications() {
           )}
         </CardContent>
       </Card>
+        </TabsContent>
+
+        <TabsContent value="routing-rules" className="space-y-4">
+          <NotificationRoutingRulesTab />
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

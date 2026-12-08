@@ -7,7 +7,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ArrowLeft, Pencil, X, ExternalLink, PackageCheck, CheckCircle2 } from "lucide-react";
+import { ArrowLeft, Pencil, X, PackageCheck, CheckCircle2 } from "lucide-react";
 import { motion } from "framer-motion";
 import { GeneralInfoTab } from "@/components/ProjectManagement/Tabs/GeneralInfoTab";
 import { StepsTab } from "@/components/ProjectManagement/Tabs/StepsTab";
@@ -18,6 +18,7 @@ import { EditProjectTab } from "@/components/ProjectManagement/Tabs/EditProjectT
 import { Chamado0800Tab } from "@/components/ProjectManagement/Tabs/Chamado0800Tab"; // Tab 0800
 import { PosImplantacaoTab } from "@/components/ProjectManagement/Tabs/PosImplantacaoTab";
 import { SecondaryProductsTab } from "@/components/ProjectManagement/Tabs/SecondaryProductsTab";
+import { ProjectTransitionTab } from "@/components/ProjectManagement/Tabs/ProjectTransitionTab";
 import { ProjectV2 } from "@/types/ProjectV2";
 import { useQueryClient } from "@tanstack/react-query";
 import { EllevoTicketLink } from "@/components/EllevoTicketLink";
@@ -247,10 +248,6 @@ export default function ProjectDetails() {
                 id="project-detail-section"
                 value={activeTab}
                 onChange={(event) => {
-                  if (event.target.value === "transition") {
-                    navigate(`/implantadores/transicao?project=${id}`);
-                    return;
-                  }
                   setActiveTab(event.target.value);
                   setIsEditing(false);
                 }}
@@ -339,15 +336,12 @@ export default function ProjectDetails() {
                   >
                     Análise Pós-Implantação
                   </TabsTrigger>
-                  <button
-                    type="button"
-                    onClick={() => navigate(`/implantadores/transicao?project=${id}`)}
-                    className="h-full rounded-none border-b-2 border-transparent px-2 text-muted-foreground hover:text-primary/80 hover:border-border/50 transition-all duration-200 flex items-center gap-1.5 whitespace-nowrap text-sm font-medium"
-                    title="Abrir a Transição (DTC) deste projeto"
+                  <TabsTrigger
+                    value="transition"
+                    className="h-full rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent px-2 text-muted-foreground hover:text-primary/80 hover:border-border/50 data-[state=active]:text-foreground transition-all duration-200 whitespace-nowrap"
                   >
-                    Transição
-                    <ExternalLink className="h-3.5 w-3.5" />
-                  </button>
+                    Transição (DTC)
+                  </TabsTrigger>
                 </TabsList>
               </div>
             </div>
@@ -437,6 +431,15 @@ export default function ProjectDetails() {
                       transition={{ duration: 0.2 }}
                     >
                       <PosImplantacaoTab project={project} />
+                    </motion.div>
+                  </TabsContent>
+                  <TabsContent value="transition" className="m-0 border-none p-0 outline-none">
+                    <motion.div
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.2 }}
+                    >
+                      <ProjectTransitionTab project={project} />
                     </motion.div>
                   </TabsContent>
                   {project?.ticketNumber?.trim() && (

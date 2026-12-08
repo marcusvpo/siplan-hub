@@ -3,28 +3,14 @@ import { usePermissions } from "@/hooks/usePermissions";
 import { Navigate, Outlet, Link, useLocation } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import {
-  LayoutDashboard,
-  Users,
-  Settings,
   LogOut,
   Menu,
   X,
-  Palmtree,
-  Shield,
-  History,
-  Settings2,
-  Activity,
-  HardDrive,
-  Cpu,
-  UserMinus,
   ArrowLeft,
-  Sparkles,
-  BarChart3,
   PanelLeftClose,
   PanelLeftOpen,
-  Megaphone,
-  BellRing,
 } from "lucide-react";
+import { ADMIN_NAV_GROUPS } from "@/constants/sidebarNavigation";
 import { NotificationBell } from "@/components/NotificationBell";
 import { PageHelpDrawer } from "@/components/Layout/PageHelpDrawer";
 import { ModeToggle } from "@/components/mode-toggle";
@@ -112,22 +98,11 @@ export default function AdminLayout() {
     return <Navigate to="/dashboard" replace />;
   }
 
-  const navItems = [
-    { href: "/admin", label: "Dashboard", icon: LayoutDashboard, resource: "admin_dashboard" },
-    { href: "/admin/users", label: "Usuários", icon: Users, resource: "users" },
-    { href: "/admin/roles", label: "Perfis de Acesso", icon: Shield, resource: "roles" },
-    { href: "/admin/copilot", label: "Copiloto", icon: Sparkles, resource: "copilot_admin" },
-    { href: "/admin/copilot-usage", label: "Uso do Copiloto", icon: BarChart3, resource: "copilot_usage" },
-    { href: "/admin/teams-config", label: "Configurações do Time", icon: Settings2, resource: "teams" },
-    { href: "/admin/inactive-users", label: "Usuários Inativos", icon: UserMinus, resource: "inactive_users" },
-    { href: "/admin/vacations", label: "Férias", icon: Palmtree, resource: "vacations" },
-    { href: "/admin/settings", label: "Saúde dos Projetos", icon: Activity, resource: "settings" },
-    { href: "/admin/storage", label: "Armazenamento", icon: HardDrive, resource: "storage" },
-    { href: "/admin/infra", label: "Infra & Hardware", icon: Cpu, resource: "infra_hardware" },
-    { href: "/admin/audit", label: "Logs", icon: History, resource: "audit_logs" },
-    { href: "/admin/changelog", label: "Central de Novidades", icon: Megaphone, resource: "admin_changelog" },
-    { href: "/admin/notifications", label: "Gestão de Notificações", icon: BellRing, resource: "admin_notifications" },
-  ].filter((item) => hasPermission(item.resource, "view"));
+  const navGroups = ADMIN_NAV_GROUPS.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => hasPermission(item.resource, "view")),
+  })).filter((group) => group.items.length > 0);
+  const navItems = navGroups.flatMap((group) => group.items);
 
   return (
     <div className="flex h-[100dvh] min-h-[100dvh] overflow-hidden bg-muted/10 pb-[env(safe-area-inset-bottom)]">
@@ -192,47 +167,67 @@ export default function AdminLayout() {
 
           <nav
             className={cn(
-              "flex-1 space-y-1 overflow-y-auto overflow-x-hidden px-3 py-5 transition-[padding] duration-300",
-              sidebarCollapsed && "lg:px-2",
+              "flex-1 space-y-3 overflow-y-auto overflow-x-hidden px-3 py-4 transition-[padding] duration-300",
+              sidebarCollapsed && "lg:space-y-1 lg:px-2",
             )}
           >
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              const isActive =
-                location.pathname === item.href ||
-                (item.href !== "/admin" &&
-                  location.pathname.startsWith(item.href));
-
-              return (
-                <Link
-                  key={item.href}
-                  to={item.href}
-                  aria-current={isActive ? "page" : undefined}
+            {navGroups.map((group, groupIdx) => (
+              <div
+                key={group.id}
+                className={cn(
+                  groupIdx > 0 && "border-t border-border/60 pt-2.5",
+                  sidebarCollapsed && "lg:border-t-0 lg:pt-0",
+                )}
+              >
+                <div
+                  className={cn(
+                    "mb-1.5 flex items-center gap-1.5 px-2 text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--nav-cat-text)]",
+                    sidebarCollapsed && "lg:hidden",
+                  )}
                 >
-                  <Button
-                    variant={isActive ? "secondary" : "ghost"}
-                    title={sidebarCollapsed ? item.label : undefined}
-                    aria-label={sidebarCollapsed ? item.label : undefined}
-                    className={cn(
-                      "mb-1 w-full justify-start overflow-hidden transition-[padding] duration-300",
-                      sidebarCollapsed && "lg:justify-center lg:px-0",
-                      isActive &&
-                        "bg-primary/10 text-primary hover:bg-primary/20",
-                    )}
-                  >
-                    <Icon
-                      className={cn(
-                        "h-4 w-4 shrink-0 mr-2",
-                        sidebarCollapsed && "lg:mr-0",
-                      )}
-                    />
-                    <span className={cn("truncate", sidebarCollapsed && "lg:sr-only")}>
-                      {item.label}
-                    </span>
-                  </Button>
-                </Link>
-              );
-            })}
+                  <span className="h-[5px] w-[5px] rounded-full bg-primary/70" />
+                  <span>{group.title}</span>
+                </div>
+                {group.items.map((item) => {
+                  const Icon = item.icon;
+                  const isActive =
+                    location.pathname === item.href ||
+                    (item.href !== "/admin" &&
+                      location.pathname.startsWith(item.href));
+
+                  return (
+                    <Link
+                      key={item.href}
+                      to={item.href}
+                      aria-current={isActive ? "page" : undefined}
+                    >
+                      <Button
+                        variant={isActive ? "secondary" : "ghost"}
+                        title={sidebarCollapsed ? item.label : undefined}
+                        aria-label={sidebarCollapsed ? item.label : undefined}
+                        className={cn(
+                          "mb-0.5 h-9 w-full justify-start overflow-hidden text-[12.5px] transition-[padding] duration-300",
+                          sidebarCollapsed && "lg:justify-center lg:px-0",
+                          isActive &&
+                            "border border-[var(--nav-active-border)] bg-[var(--nav-active-bg)] font-semibold text-[var(--nav-active-text)] hover:bg-[var(--nav-active-bg)]",
+                        )}
+                      >
+                        <Icon
+                          className={cn(
+                            "mr-2 h-4 w-4 shrink-0",
+                            isActive && "text-[var(--nav-active-icon)]",
+                            sidebarCollapsed && "lg:mr-0",
+                          )}
+                        />
+                        <span className={cn("truncate", sidebarCollapsed && "lg:sr-only")}>
+                          {item.label}
+                        </span>
+                      </Button>
+                    </Link>
+                  );
+                })}
+              </div>
+            ))}
           </nav>
 
           <div

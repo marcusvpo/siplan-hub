@@ -67,6 +67,7 @@ import { TicketsSlaAnalysis } from "@/components/DeploymentsTickets/TicketsSlaAn
 import { TicketsSlaSectorAnalysis } from "@/components/DeploymentsTickets/TicketsSlaSectorAnalysis";
 import { TicketKeywordSearch } from "@/components/DeploymentsTickets/TicketKeywordSearch";
 import { EllevoTicketLink } from "@/components/EllevoTicketLink";
+import { useMyMappedSystems } from "@/hooks/useOperationalMapping";
 import {
   formatChamadosSearchKeywords,
   normalizeChamadosSearchKeywords,
@@ -187,6 +188,19 @@ export default function DeploymentsTickets({ catalog = "orion" }: DeploymentsTic
   const [searchKeywords, setSearchKeywords] = useState<string[]>([]);
   const [searchDraft, setSearchDraft] = useState("");
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const { orionNames, legacyNames, singleOrionSystemName, hasSpecificOrionSubset } = useMyMappedSystems();
+  const appliedProfileProductRef = useRef(false);
+  const [profileFilterActive, setProfileFilterActive] = useState(false);
+
+  useEffect(() => {
+    if (isLegacy || appliedProfileProductRef.current || !singleOrionSystemName) return;
+    const valid = CHAMADOS_PRODUCTS.some((p) => p.value === singleOrionSystemName);
+    if (valid) {
+      appliedProfileProductRef.current = true;
+      setProduto(singleOrionSystemName);
+      setProfileFilterActive(true);
+    }
+  }, [isLegacy, singleOrionSystemName]);
   const searchFilterLabel = useMemo(
     () => formatChamadosSearchKeywords(searchKeywords),
     [searchKeywords],
@@ -1061,6 +1075,96 @@ export default function DeploymentsTickets({ catalog = "orion" }: DeploymentsTic
           />
 
           {/* Grid de Filtros: Linha 1 compacta, Linha 2 com Clientes (Full Width) */}
+          {!isLegacy && hasSpecificOrionSubset && (
+            <div className="flex flex-wrap items-center gap-1.5 rounded-md border border-primary/20 bg-primary/5 px-2.5 py-1.5 text-[11px]">
+              <span className="font-semibold text-primary">
+                {profileFilterActive && produto !== "todos"
+                  ? `Meu sistema (${produto})`
+                  : "Meus sistemas:"}
+              </span>
+              {orionNames.map((sysName) => (
+                <Button
+                  key={sysName}
+                  type="button"
+                  size="sm"
+                  variant={produto === sysName ? "default" : "outline"}
+                  className="h-6 px-2 text-[10px]"
+                  onClick={() => {
+                    setProduto(sysName);
+                    setProfileFilterActive(true);
+                    setNatureza("todas");
+                    setPage(1);
+                  }}
+                >
+                  {sysName}
+                </Button>
+              ))}
+              {produto !== "todos" && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="h-6 gap-1 px-2 text-[10px] text-muted-foreground hover:text-foreground"
+                  onClick={() => {
+                    setProduto("todos");
+                    setProfileFilterActive(false);
+                    setNatureza("todas");
+                    setPage(1);
+                  }}
+                >
+                  <X className="h-3 w-3" />
+                  Ver todos
+                </Button>
+              )}
+            </div>
+          )}
+          {isLegacy && legacyNames.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 rounded-md border border-primary/20 bg-primary/5 px-2.5 py-1.5 text-[11px]">
+              <span className="font-semibold text-primary">Meus sistemas legados:</span>
+              <span className="text-muted-foreground">{legacyNames.join(", ")}</span>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-6 px-2 text-[10px]"
+                onClick={() => {
+                  const matchedSoftwares = legacySoftwareOptions
+                    .filter((opt) =>
+                      legacyNames.some((ln) =>
+                        normalizeSearchText(opt.label).includes(normalizeSearchText(ln))
+                      )
+                    )
+                    .map((opt) => opt.value);
+                  if (matchedSoftwares.length > 0) {
+                    setSelectedLegacySoftware(matchedSoftwares);
+                    setNatureza("todas");
+                    setPage(1);
+                  } else {
+                    toast.info("Nenhum chamado encontrado para os seus sistemas legados neste período.");
+                  }
+                }}
+              >
+                Filtrar meus legados
+              </Button>
+              {selectedLegacySoftware.length > 0 && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="h-6 gap-1 px-2 text-[10px] text-muted-foreground hover:text-foreground"
+                  onClick={() => {
+                    setSelectedLegacySoftware([]);
+                    setNatureza("todas");
+                    setPage(1);
+                  }}
+                >
+                  <X className="h-3 w-3" />
+                  Ver todos
+                </Button>
+              )}
+            </div>
+          )}
+
           <div className={cn("space-y-2 md:space-y-1.5", !mobileFiltersOpen && "hidden md:block")}>
             {/* Linha 1: Datas, Produto, Natureza, Status, Busca */}
             <div className={cn(

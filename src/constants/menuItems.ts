@@ -228,6 +228,13 @@ export const menuItems: MenuItem[] = [
                 description: "Status do checklist comercial dos clientes",
                 permissionKey: "commercial_checklists",
             },
+            {
+                title: "Priorização Comercial",
+                path: "/commercial/priorizacao",
+                icon: ListChecks,
+                description: "Fila priorizada em 5 faróis e sincronização do backlog Orion",
+                permissionKey: "commercial_prioritization",
+            },
         ],
     },
     {

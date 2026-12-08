@@ -1,7 +1,7 @@
 # 🏛️ Conhecimento Mestre: Processos Operacionais e Prática do Siplan HUB
 
 > **Fonte Única da Verdade para Desenvolvedores e Agentes de IA (Codex, Antigravity, Gemini, Claude, Cursor)**  
-> *Versão:* 1.3.0 — *Atualizado em:* 2026-11-17  
+> *Versão:* 1.4.0 — *Atualizado em:* 2026-11-30  
 > *Status:* **Documento Permanente e Auto-Alimentável**
 
 ---
@@ -94,7 +94,7 @@ flowchart LR
 
 #### Etapa 3: Conversão de Dados e Homologação
 * **Objetivo:** Migração do banco legado para o Orion com integridade de atos, partes, livros e saldos.
-* **Operadores Principais:** Ademar Souza, Luciane Lima e Hugo Januário (Engenharia de Conversão).
+* **Operadores Principais:** Ademar Souza e Luciane Lima (Engenharia de Conversão).
 * **Natureza dos Dados:** ~90% dos legados são Cartório Moderno (CM) ou famílias Siplan (Tabnot, Prot, REG), com conversores maduros.
 * **Sub-etapa Crítica — Homologação:**
   * Base convertida -> Status "Homologação" -> Disparo de e-mail formal com credenciais e backups para Diretoria e analistas em cópia.
@@ -121,10 +121,10 @@ flowchart LR
 * **Início Automático:** Sempre no **próximo dia útil** após o término da Fase 1 (ex: implantação encerrada na sexta-feira $\rightarrow$ Pós-Implantação entra `"Em Andamento"` automaticamente na segunda-feira).
 * **Duração Padrão:** **2 semanas contabilizando apenas os dias úteis (10 dias úteis, de segunda a sexta)** (`post_start_date` até `post_end_date` / `post_support_end_date`; ex: término da Fase 1 em `13/11` $\rightarrow$ Pós de `16/11` a `27/11`).
 * **Canal:** **Grupo dedicado de WhatsApp** reunindo o cartório, o implantador da Fase 1 e a equipe de pós-implantação daquele sistema.
-* **Encerramento:** Ao término do período de 2 semanas úteis, o grupo de WhatsApp é encerrado e o cliente passa a ser atendido pela Central Oficial 0800 (Ellevo).
-* **Equipe de Pós por Sistema:**
+* **Encerramento:** Ao término do período de 2 semanas úteis, o grupo de WhatsApp é encerrado e o cliente passa a ser atendido pelo Help Desk (0800).
+* **Equipe de Pós por Sistema (fonte dinâmica em `/admin/mapeamento`):**
   * *Orion TN:* Erik Marques, Henrique Troiano, Carlos Neves, Carlos Silva.
-  * *Orion PRO:* Marcos Fernandes, Alana Silva, Bruna Pomini.
+  * *Orion PRO:* Marcos Fernandes, Tiago Fanti, Bruna Pomini.
   * *Orion REG:* Luiz Lucente, Romario Lima, Julio Araujo.
 
 ---
@@ -147,21 +147,23 @@ flowchart LR
 | Colaborador(a) | Papel / Especialidade Principal | Etapas / Módulos de Atuação | Telas Mais Acessadas no HUB | Ações Chave |
 |---|---|---|---|---|
 | **Alex Silva** | Analista de Infra & Ambiente | Etapa 1 (Infra), Etapa 4 (Ambiente) | `/projects`, `/deployments/environment-config` | Configurar VMs, SO, banco, disparar coleta de TI e alertas comerciais |
-| **Bruno Fernandes** | Analista de Infra & Ambiente | Etapa 1 (Infra), Etapa 4 (Ambiente), Modelos TN | `/projects`, `/deployments/environment-config`, `/orion-tn-models` | Preparar ambientes, validar AnyDesk, confeccionar modelos TN com IA |
+| **Bruno Fernandes** | Implantação BKO, Infra & Ambiente, Modelos TN e SD (Multi-equipes) | Etapa 1 (Infra), Etapa 4 (Ambiente), Modelos TN, Suporte SD | `/projects`, `/deployments/environment-config`, `/orion-tn-models` | Preparar ambientes, análises de infra, confeccionar modelos TN com IA e atender chamados SD |
+| **Marcus Ortiz** | Implantação BKO & Gestão de Agendas | Gestão de Implantação, Projetos & Agendas (Todos os Orion) | `/projects`, `/calendar`, `/admin/mapeamento` | Coordenação operacional de implantação, governança, administração do HUB e recebimento de Aderências (`gestao_agendas`) |
 | **Ademar Souza** | Analista Sênior de Conversão | Etapa 3 (Conversão de Dados) | `/conversion/atividades`, `/conversion/engines` | Executar scripts de migração, mapear legados CM/Siplan, liberar homologação |
 | **Luciane Lima** | Analista de Conversão | Etapa 3 (Conversão de Dados) | `/conversion/atividades`, `/conversion` | Migração de acervos, validação de dados, envio de e-mails com credenciais |
-| **Hugo Januário** | Analista de Conversão | Etapa 3 (Conversão de Dados) | `/conversion/atividades`, `/conversion/engines` | Migração de bases, ajuste de inconsistências apontadas na homologação |
-| **Maria Santos** | Gestão de Agendas & Alocação, CS | Planejamento, Homologação e CS/NPS | `/agenda-analistas`, `/calendar`, `/cs-cx/nps` | Escalar implantadores para homologação e viagens; acompanhamento de NPS |
-| **Lunna Santana** | Gestão de Agendas & Capacitação CS | Planejamento, Homologação e Apoio CS | `/agenda-analistas`, `/calendar`, `/cs-cx/registros` | Cadastrar atividades de homologação; apoiar demandas de CS/CX |
+| **Diego Ortiz** | Product Manager (Orion TN, PRO e REG) | Equipe de Produtos & Evolução | `/projects`, Transições de Conhecimento (DTC) | Gestão estratégica de todos os produtos Orion e recebimento automático de DTC |
+| **Priscila Werner / Vinicius Morais** | EPP | Escritório de Projetos e Processos | `/dashboard`, `/projects` | Acompanhamento de processos e governança do EPP |
+| **Luiz Werner / Marcos Ortiz** | Diretoria | Aprovação, Governança e DTC | `/reports`, E-mails e Transições (DTC) | Recebimento de relatórios executivos, transições de conhecimento e aprovações |
+| **Maria Santos** | Gestão de Agendas (`gestao_agendas`) & CS/CX (`cs_cx`) | Planejamento, Homologação e CS/NPS | `/agenda-analistas`, `/calendar`, `/cs-cx/nps` | Escalar implantadores para homologação e viagens; recebimento de Aderências; acompanhamento de NPS |
+| **Lunna Santana** | Gestão de Agendas (`gestao_agendas`) & Capacitação CS | Planejamento, Homologação e Apoio CS | `/agenda-analistas`, `/calendar`, `/cs-cx/registros` | Cadastrar atividades de homologação; recebimento de Aderências; apoiar demandas de CS/CX |
 | **Julio Araujo** | Implantador Sênior (Orion REG) | Homologação, Fase 1 e Pós (REG) | `/agenda-analistas`, `/implantadores/aderencia`, `/projects` | **Único implantador e homologador do Orion REG**. Treinamento e suporte |
 | **Rodrigo Brites** | Implantador Sênior (PRO e TN) | Homologação, Fase 1 (PRO e TN) | `/agenda-analistas`, `/implantadores/aderencia`, `/projects` | Homologar e implantar Orion PRO e Orion TN em campo |
 | **Rodrigo Mizuno** | Implantador Sênior (Orion PRO) | Homologação e Fase 1 (PRO) | `/agenda-analistas`, `/implantadores/aderencia`, `/projects` | Homologar e implantar Orion PRO |
 | **Ricardo Vieira** | Implantador Sênior (Orion TN) | Homologação e Fase 1 (TN) | `/agenda-analistas`, `/implantadores/aderencia`, `/projects` | Homologar e implantar Orion TN |
-| **Erik Marques** | Modelos TN, Pós TN e Aderência | Modelos TN, Pós TN, Aderências pontuais | `/orion-tn-models`, `/projects`, `/dashboard/pos-implantacao` | Confecção de minutas TN com IA, suporte no WhatsApp TN, transição p/ campo |
+| **Erik Marques** | Implantação BKO, Modelos TN, Pós TN e SD (Multi-equipes) | BKO, Modelos TN, Pós TN, SD e Aderências pontuais | `/orion-tn-models`, `/projects`, `/dashboard/pos-implantacao` | Confecção de minutas TN com IA, suporte no WhatsApp TN, atendimento SD e BKO |
 | **Bruna Pomini** | Analista de CS/CX & Pós (PRO) | Pós PRO, Pesquisas NPS e CS/CX | `/cs-cx/nps`, `/cs-cx/registros`, `/dashboard/pos-implantacao` | Suporte WhatsApp PRO, ligações de pesquisa NPS assistida pergunta a pergunta |
 | **Henrique Troiano**| Analista de CS/CX & Pós (TN) | Pós TN, Pesquisas NPS e CS/CX | `/cs-cx/nps`, `/cs-cx/registros`, `/dashboard/pos-implantacao` | Suporte WhatsApp TN, termômetro de relacionamento e pesquisas NPS assistidas |
 | **Josiane** | Administrativo & RH | Férias e Banco de Horas | Comunicação externa (E-mail / Excel) | Envio semanal de planilha de horas (`siplan.assistants@gmail.com`) e férias |
-| **Diretoria** | Aprovação e Governança | Relatórios Executivos, Exceções | `/reports`, E-mails com cópia formal | Recebimento de PDFs semanais, auditorias e aprovação de exceções |
 
 ---
 
@@ -170,38 +172,33 @@ flowchart LR
 > **Perfil Operacional de SD:** Dúvidas de uso do sistema, configurações de impressoras/scanners, parametrizações de emolumentos, auxílio em relatórios e chamados rotineiros do 0800 Ellevo.  
 > *(Bugs estruturais, novas ferramentas ou integrações profundas são encaminhados para a equipe de Produtos & Desenvolvimento).*
 
-Abaixo está o quadro dos 28 colaboradores com permissão/atuação em SD cadastrados no sistema. Esta tabela é mutável e serve como fonte para IAs entenderem para quem direcionar chamados e regras de sistema:
+Abaixo está o quadro oficial dos **23 colaboradores ativos de Service Desk** sincronizados no banco via `/admin/mapeamento` (`operational_systems`, `operational_roles`, `user_operational_roles` e `user_operational_systems`). *(Ex-colaboradores desligados — Manolo Forli, Alana Silva, Fernando Mariotto, Marcelo Santos, Mateus Jorge, Reginaldo Almeida e Hugo Januário — foram desativados e bloqueados no Auth).*
 
-| Colaborador(a) | Papel / Liderança | Especialidade de Sistemas (TN, PRO, REG, RCPN, etc.) | Observações Práticas / Atuação |
-|---|---|---|---|
-| **Manolo Forli** | Gestor de SD | Todos os sistemas Siplan | Coordenação geral da equipe de suporte e escalonamento |
-| **Breno Valentim** | Líder Técnico SD | *[A preencher pelo time]* | Liderança operacional e tratativa de chamados complexos |
-| **Carlos Neves** | Líder Técnico SD / Pós | Orion TN | Atuação forte no suporte pós-implantação do Orion Notas |
-| **Carlos Silva** | Líder Técnico SD / Pós | Orion TN | Atuação no pós-implantação e suporte ao Orion Notas |
-| **Marcos Fernandes** | Líder Técnico SD / Pós | Orion PRO | Atuação no suporte pós-implantação do Orion Protesto |
-| **Tiago Fanti** | Líder Técnico SD | *[A preencher pelo time]* | Liderança de suporte e esteira Ellevo |
-| **Vinicius Zamai** | Líder Técnico SD | *[A preencher pelo time]* | Liderança de suporte e esteira Ellevo |
-| **Alana Silva** | Analista SD / Pós | Orion PRO | Suporte operacional e apoio em grupos de pós-implantação |
-| **Eduardo Souza** | Analista de Suporte SD | *[A preencher pelo time]* | Atendimento N1/N2 no Ellevo 0800 |
-| **Fernando Mariotto** | Analista de Suporte SD | *[A preencher pelo time]* | Atendimento N1/N2 no Ellevo 0800 |
-| **Gabriel Oliveira** | Analista de Suporte SD | *[A preencher pelo time]* | Atendimento N1/N2 no Ellevo 0800 |
-| **Gabriel Paiva** | Analista de Suporte SD | *[A preencher pelo time]* | Atendimento N1/N2 no Ellevo 0800 |
-| **Herick Mesquita** | Analista de Suporte SD | *[A preencher pelo time]* | Atendimento N1/N2 no Ellevo 0800 |
-| **Jean Berg** | Analista de Suporte SD | *[A preencher pelo time]* | Atendimento N1/N2 no Ellevo 0800 |
-| **Luciano Ayello** | Analista de Suporte SD | *[A preencher pelo time]* | Atendimento N1/N2 no Ellevo 0800 |
-| **Luiz Lucente** | Analista SD / Pós | Orion REG | Suporte especializado em Registro de Imóveis |
-| **Marcelo Santos** | Analista de Suporte SD | *[A preencher pelo time]* | Atendimento N1/N2 no Ellevo 0800 |
-| **Maria Pollonio** | Analista de Suporte SD | *[A preencher pelo time]* | Atendimento N1/N2 no Ellevo 0800 |
-| **Mateus Jorge** | Analista de Suporte SD | *[A preencher pelo time]* | Atendimento N1/N2 no Ellevo 0800 |
-| **Matheus Braga** | Analista de Suporte SD | *[A preencher pelo time]* | Atendimento N1/N2 no Ellevo 0800 |
-| **Otavio Nascimento** | Analista de Suporte SD | *[A preencher pelo time]* | Atendimento N1/N2 no Ellevo 0800 |
-| **Pedro Jovanelli** | Analista de Suporte SD | *[A preencher pelo time]* | Atendimento N1/N2 no Ellevo 0800 |
-| **Rafael Thomaz** | Analista de Suporte SD | *[A preencher pelo time]* | Atendimento N1/N2 no Ellevo 0800 |
-| **Reginaldo Almeida** | Analista de Suporte SD | *[A preencher pelo time]* | Atendimento N1/N2 no Ellevo 0800 |
-| **Rodrigo Tozeti** | Analista de Suporte SD | *[A preencher pelo time]* | Atendimento N1/N2 no Ellevo 0800 |
-| **Romario Lima** | Analista SD / Pós | Orion REG | Suporte especializado em Registro de Imóveis |
-| **Vinícius Sebastião**| Analista de Suporte SD | *[A preencher pelo time]* | Atendimento N1/N2 no Ellevo 0800 |
-| **Wagner Souza** | Analista de Suporte SD | *[A preencher pelo time]* | Atendimento N1/N2 no Ellevo 0800 |
+| Colaborador(a) | E-mail | Papéis Operacionais | Sistema Orion | Sistemas Legados |
+|---|---|---|---|---|
+| **Ana Luiza** | `ana.queiroz@siplan.com.br` | Analista SD | Orion REG | — |
+| **Breno Valentim** | `breno.valentim@siplan.com.br` | Líder Técnico · Analista SD | — | Siplan WebRI |
+| **Carlos Neves** | `carlos.neves@siplan.com.br` | Líder Técnico · Analista SD · Pós-Implantação | Orion TN | CM TabNot |
+| **Carlos Silva** | `carlos.silva@siplan.com.br` | Líder Técnico · Analista SD · Pós-Implantação | Orion TN | — |
+| **Eduardo Souza** | `eduardo.souza@siplan.com.br` | Analista SD | — | SiplanPRO |
+| **Gabriel Oliveira** | `gabriel.oliveira@siplan.com.br` | Analista SD | — | CM Prot |
+| **Gabriel Paiva** | `gabriel.paiva@siplan.com.br` | Analista SD | Orion TN | — |
+| **Herick Mesquita** | `herick.mesquita@siplan.com.br` | Analista SD | — | Siplan TN, Siplan RC (WebRC) |
+| **Jean Berg** | `jean.berg@siplan.com.br` | Analista SD | Orion PRO | — |
+| **Luciano Ayello** | `luciano.ayello@siplan.com.br` | Analista SD | — | CM TabNot |
+| **Luiz Lucente** | `luiz.lucente@siplan.com.br` | Analista SD · Pós-Implantação | Orion REG | CM REG, Siplan WebRI |
+| **Marcos Fernandes** | `marcos.fernandes@siplan.com.br` | Líder Técnico · Analista SD · Pós-Implantação | Orion PRO | CM Prot |
+| **Maria Pollonio** | `maria.pollonio@siplan.com.br` | Analista SD | — | CM Prot |
+| **Matheus Braga** | `matheus.braga@siplan.com.br` | Analista SD | — | Siplan TN, Siplan RC (WebRC) |
+| **Otavio Nascimento** | `otavio.nascimento@siplan.com.br` | Analista SD | Orion TN | — |
+| **Pedro Jovanelli** | `pedro.jovanelli@siplan.com.br` | Analista SD | — | Siplan WebRI |
+| **Rafael Thomaz** | `rafael.thomaz@siplan.com.br` | Analista SD | Orion PRO | — |
+| **Rodrigo Tozeti** | `rodrigo.tozeti@siplan.com.br` | Analista SD | — | CM TabNot |
+| **Romario Lima** | `romario.lima@siplan.com.br` | Analista SD · Pós-Implantação | Orion REG | CM REG |
+| **Tiago Fanti** | `tiago.fanti@siplan.com.br` | Líder Técnico · Analista SD · Pós-Implantação | Orion PRO | SiplanPRO |
+| **Vinicius Zamai** | `vinicius.correa@siplan.com.br` | Líder Técnico · Analista SD | — | Siplan TN, Siplan RC (WebRC) |
+| **Vinícius Sebastião** | `vinicius.sebastiao@siplan.com.br` | Analista SD | Orion TN | — |
+| **Wagner Souza** | `wagner.souza@siplan.com.br` | Analista SD | — | CM REG |
 
 ### 5.1. Conferência de Encerramentos e SLA
 
@@ -308,7 +305,7 @@ O módulo de CS/CX (`/cs-cx/registros` e `/cs-cx/nps`) acompanha o relacionament
 | **Dashboard** | `/dashboard/pos-implantacao`| `PosPanorama.tsx` | `pos_panorama` | Equipe Pós / Gestão | Painel de chamados 0800 em aberto para clientes recém-implantados |
 | **Dashboard** | `/deployments/tickets` | `DeploymentsTickets.tsx`| `chamados_query` | SD / Suporte / Todos | Busca avançada de chamados Ellevo, exportação Excel com SLA |
 | **Implantação** | `/implantacao` | `ModuleOverview.tsx` | `menu_implantacao` | Implantação | Central de navegação do módulo de implantação |
-| **Implantação** | `/projects` | `Index.tsx` | `projects` | Implantação / Gestão | Gestão da carteira de projetos V2, abertura de `ProjectModal`, estágios |
+| **Implantação** | `/projects` | `Index.tsx` | `projects` | Implantação / Gestão | Gestão da carteira de projetos V2, filtros/ordenação por Farol Comercial, cards com Provocações Operacionais, abertura de `ProjectModal` (com painel Prioridade Comercial & Acordo Comercial), estágios |
 | **Implantação** | `/deployments/secondary-products` | `DeploymentsSecondaryProducts.tsx` | `secondary_products` | Implantação / SD / Bruno | Esteira de produtos secundários com botão "Copiar Trâmite Sugerido" |
 | **Implantação** | `/deployments/environment-config` | `DeploymentsEnvironmentConfig.tsx` | `environment_config` | Alex Silva, Bruno Fernandes | Kanban de preparação de servidores, cálculo de prazo limite e acessos |
 | **Implantação** | `/orion-tn-models` | `OrionTnModels.tsx` | `orion_tn_models` | Erik Marques, Bruno Fernandes | Confecção de modelos e minutas com IA exclusivo para Orion TN |
@@ -317,16 +314,20 @@ O módulo de CS/CX (`/cs-cx/registros` e `/cs-cx/nps`) acompanha o relacionament
 | **Calendário** | `/calendar` | `Calendar.tsx` | `calendar_projects` | Gestão / Implantadores | Timeline Gantt anual das Fases 1 e 2 (Retorno), barras de férias e agrupamento por sistema |
 | **Comercial** | `/commercial/customers` | `CommercialCustomers.tsx` | `commercial_customers` | Comercial | Base de cartórios clientes, busca por CNS, ficha cadastral |
 | **Comercial** | `/commercial/blockers` | `CommercialBlockers.tsx` | `commercial_blockers` | Comercial / Gestão | Radar de travas e impedimentos técnicos para equipe de vendas na estrada |
+| **Comercial** | `/commercial/priorizacao` | `CommercialPrioritization.tsx` | `commercial_prioritization` | Comercial / Gestão | Fila priorizada do backlog comercial (aba `Orion`) em 5 Faróis humanos (Acordo Comercial, Máxima, Alta, Padrão, Aguardar), auditoria de divergências e sincronização Zero-Storage Financeiro (sem armazenar cifras `R$`) |
 | **Conversão** | `/conversion/atividades` | `Conversion.tsx` | `conversion_home` | Ademar, Luciane, Hugo | Fila de conversão, status de migração e liberação para homologação |
 | **Conversão** | `/conversion/engines` | `ConversionEngines.tsx` | `conversion_engines` | Ademar, Hugo | Scripts SQL/Python por sistema legado e mapeamento de-para |
 | **SD** | `/sd/solucoes` | `Solutions.tsx` | `sd_solutions` | Equipe SD | Base de conhecimento de diagnósticos e scripts de correção técnica |
 | **SD** | `/sd/horas` | `TimeManagement.tsx` | `sd_time_entries` | Equipe SD | Apontamento de horas trabalhadas por chamado e cartório |
 | **SD** | `/sd/encerramentos` | `SdClosures.tsx` | `chamados_processo_venda` | Gestão / Liderança / Equipe SD autorizada | Relatório consolidado e analítico de chamados fechados por produto, analista, grupo, cliente e SLA |
 | **Implantadores**| `/implantadores/aderencia` | `EditarFormAderencia.tsx` | `implantadores_aderencia` | Implantadores | Checklist de aderência, justificativas com IA e relatório A4 em PDF |
+| **Implantadores**| `/implantadores/transicao` | `TransicaoPlaceholder.tsx` | `implantadores_transicao` | Implantadores / SD / Gestão | **Biblioteca de DTCs** listando todos os Documentos de Transição criados com filtros (sistema, status, busca), KPIs de pendências, atalho `+ Novo DTC` e ações rápidas (Visualizar, Editar, PDF, HTML) |
+| **Implantadores**| `/projects/:id/transition` | `ProjectTransitionForm.tsx` | `implantadores_transicao` | Implantadores | Tela dedicada unificada do DTC (modos Edição, Visualização `?mode=view` e Histórico `LogsTab`), anexos assinados no topo, Pós-Virada, Relatos Diários, Equipe Local + WhatsApp, Ganhos, Pendências, Sugestões, Chamados 0800, Satisfação, IA (`useDtcAiJobs`), Voz, PDF e HTML interativo |
 | **Implantadores**| `/implantadores/homologation`| `ImplantadoresHomologation.tsx`| `conversion_homologation` | Implantadores | Conferência de saldos e livros convertidos, termo de aceite |
 | **CS/CX** | `/cs-cx/registros` | `CsCxRequests.tsx` | `cs_cx_registros` | Equipe CS/CX | Chamados internos de CS/CX, modo Lista e Kanban, SLAs |
 | **CS/CX** | `/cs-cx/nps` | `CsCxNps.tsx` | `cs_cx_nps` | Equipe CS/CX | Indicadores de NPS, disparo de pesquisas, confirmação de abertura do link e acompanhamento por ligação |
-| **Admin** | `/admin/users` | `UserManagement.tsx` | `users` | Administradores | Gestão de colaboradores, convites, alteração de perfis |
+| **Admin** | `/admin/users` | `UserManagement.tsx` | `users` | Administradores | Gestão de colaboradores, criação/edição já com multi-equipes/papéis/sistemas e desativação real no Auth |
+| **Admin** | `/admin/mapeamento` | `OperationalMapping.tsx` | `operational_mapping` | Administradores | Matriz dinâmica de equipes, papéis (Líder Técnico, Pós, SD, PM, Diretoria), sistemas Orion/Legados, Simulador DTC e catálogo personalizável |
 | **Admin** | `/admin/roles` | `RolesManagement.tsx` | `roles` | Administradores | Matriz dinâmica de permissões RBAC com reflexo no RLS do banco |
 | **Admin** | `/admin/vacations` | `VacationManagement.tsx` | `vacations` | Administradores / Gestão | Cadastro de períodos de férias alinhados com Josiane |
 | **Admin** | `/admin/notifications` | `AdminNotifications.tsx`| `admin_notifications` | Administradores | Central de gestão de notificações e alertas operacionais por etapa |
@@ -367,6 +368,19 @@ O modal de detalhes do projeto em `/projects` (`ProjectModal.tsx`), os cards da 
     ```
 * **Sincronização Retroativa de Cartórios Existentes:**
   * Todos os projetos Orion do HUB que já possuíam cadastro prévio no Siplan Skills (inclusive aqueles cadastrados manualmente com nomes abreviados no Skills, como `"1TN Osasco"` para `"OSASCO - TABELIONATO DE NOTAS 01"`) têm suas credenciais (`skills_cartorio_id`, `skills_user_id`, `skills_username`, `skills_login_token`, `skills_last_activity`, `skills_session_is_active`) sincronizadas em `public.projects.custom_fields`.
+
+### 8.4. Priorização Comercial (Faróis Zero-Storage) e Provocações em `/projects`
+
+A tela `/projects` (`ProjectGrid.tsx`, `AdvancedFilters.tsx`, `ProjectCardV3.tsx`) e o modal de detalhes (`ProjectModal.tsx` + `CommercialPriorityPanel.tsx`) integram os dados qualitativos de `public.commercial_backlog_entries` respeitando integralmente o princípio **Zero-Storage Financeiro (ADR-0002)** e a estratégia de **Split Query** (`useCommercialBacklogByProjectMap` e `useProjectCommercialBacklog` separados de `useProjectsList`):
+
+* **RBAC Estrito (`commercial_prioritization`):**
+  * Apenas usuários com `commercial_prioritization:view` visualizam o filtro de Faróis (`Todos`, os 5 Faróis humanos e `Com Alertas / Conflitos`), a opção de ordenação `Prioridade Comercial` (`internal_rank_order ASC`, desempate `sale_date ASC`, projetos sem vínculo ao final), os badges nos cards e o painel no `ProjectModal`.
+  * Apenas usuários com `commercial_prioritization:edit` (validado visualmente e nos handlers) podem acionar, editar justificativa ou remover **Acordo Comercial** diretamente pelo painel do `ProjectModal` via `useUpdateCommercialAgreement`.
+* **Cards (`ProjectCardV3.tsx`):**
+  * Exibem o badge do Farol humano (`PRIORITY_FAROL_MAP`: `Acordo Comercial`, `Prioridade Máxima`, `Prioridade Alta`, `Prioridade Padrão`, `Aguardar / Pausado`) com bolinha colorida diretamente na mesma linha do tipo de sistema e número do chamado, sem nunca exibir valores em `R$` ou siglas `P0`/`P1`/`P2`/`P3`/`Override`.
+  * Quando há `criticality_flags`, exibem botão interativo na mesma linha (Popover acessível por toque no mobile/PWA desde `320px` e tooltip no desktop) diferenciando severidade `danger` (Conflitos de agenda/férias/feriado) de `warn` (Provocações operacionais como legado Viscon/Argon/MAM Cart, infra/aderência bloqueada ou divergência cadastral).
+* **Modal (`ProjectModal.tsx` + `CommercialPriorityPanel.tsx`):**
+  * Mantém a aba `Informações Gerais` limpa para visualização imediata da timeline de etapas e do campo `Observações Gerais` sem rolagem. No cabeçalho do modal, a tag clicável do Farol (com contador de alertas quando houver) abre o popup dedicado `Prioridade Comercial & Provocações`, reunindo motivos qualitativos (`priority_reasons`), status na planilha (`sheet_status`), método de vínculo (`match_method`), lista completa de provocações (`criticality_flags`), divergências (`divergences`), formulário inline de Acordo Comercial (React Hook Form + Zod) e atalho para `/commercial/priorizacao`.
 
 ---
 
@@ -578,4 +592,31 @@ A partir dessa sincronização, foi arquitetada e gerada a **Base de Conheciment
   * `/projects` e `/commercial_checklists` e `/roadmaps` não expõem `SELECT` aberto para `anon`. A rota `/public/checklist/:id` lê e submete via RPCs estritas `get_public_commercial_checklist` e `submit_public_commercial_checklist`; `/projects/:id/adherence?mode=print` exige autenticação e permissão `projects.view`.
   * No **Assistente de Pós-Implantação (`/public/pos-chat/:id`)**, o acesso permanece 100% público e sem atrito (sem PIN ou login para o cartório), porém não expõe mais a lista nominal de colegas (`get_pos_chat_visitors` restrita a usuários autenticados). Ao cadastrar nome + setor em `register_pos_chat_visitor`, o servidor emite automaticamente um `access_token` de 256 bits (gravado no `localStorage` do navegador do visitante), cujo hash SHA-256 (`access_token_hash`) valida todas as operações subsequentes de histórico, renomeação, exclusão, feedback e envios à Edge Function `pos-assistant-chat` (com rate limit de 30 req/min por visitante e 200 req/h por link e teto de 4.000 caracteres).
 * **Storage Privado, Edge Functions e Anti-Escalação:** Os buckets `project-files` e `assistant-oriontn-doc` são privados (`public = false`) — downloads no frontend usam `createSignedUrl`/`download` autenticado e o n8n baixa backups com credencial `service_role`. A trigger `trg_protect_profile_privileged_fields` bloqueia alteração manual de `profiles.role`, `handle_new_user()` ignora `role` do metadata, as Edge Functions legadas `create-missing-users` e `migrate-team-members` retornam HTTP `410`, todas as 7 Edge Functions ativas (`create-user`, `admin-reset-password`, `siplan-skills-integration`, `scan-sd-attachment`, `generate-routine-metadata`, `bunny-video-info` e `pos-assistant-chat`) exigem JWT válido e CORS restrito (`https://hub.siplan.com.br` e `https://siplanhub.vercel.app`), e `vercel.json` aplica headers de segurança HTTP.
+
+### 14.6. Sincronização Operacional Cross-Hub, Regras Pétreas & Motor de Disparos
+* **Regras Pétreas de Domínio (Invioláveis):**
+  * **Conversão (Etapa 3) × Service Desk:** A equipe de Service Desk (**SD**) **NUNCA** atua em absolutamente nada relacionado à Conversão de Dados. Na Etapa 3, o responsável pela Conversão é estritamente a equipe de Conversão (`Ademar Souza`, `Luciane Lima` — papel `conversao`) e a Homologação é conduzida pelos Implantadores do sistema do projeto. Seletores e automações da Etapa 3 excluem analistas exclusivos de SD.
+  * **Pós-Implantação × Grupos de WhatsApp:** O ciclo de 2 semanas úteis (10 dias úteis) de Pós-Implantação existe justamente para **evitar a abertura de chamados no 0800** logo após o Go-Live, dando apoio próximo ao cliente em grupos dedicados de WhatsApp (Cliente + Implantador + WhatsApp CS + WhatsApp Pós/SD). Por isso, não existem alertas matinais de chamados críticos parados no Pós.
+* **Motor Visual de Regras de Disparo (`/admin/notifications` → aba *Regras de Disparo*):**
+  * A tabela `public.notification_routing_rules` e a RPC `public.resolve_event_routing_recipients(event_key, project_id, system_type)` centralizam o roteamento de Sino In-App e e-mails (`to_emails`, `cc_emails`, `recipients`) usando os slugs oficiais de `operational_roles` (`product_manager`, `produtos_dev`, `implantacao_bko`, `gestao_agendas`, `pos_implantacao`, `analista_sd`, `lider_tecnico`, `diretoria`, etc.) para os triggers `fn_handle_infra_dispatch`, `fn_handle_adherence_dispatch`, `fn_handle_project_initial_dispatches_after_insert`, `fn_handle_conversion_dispatch`, `fn_handle_environment_preparation_dispatch`, `fn_handle_knowledge_transition_dispatch`, `notify_environment_config_events`, `notify_project_stage_lifecycle_events` e `notify_post_stage_activation`.
+  * **Disparos Iniciais Unificados (`INSERT` em `projects`):** Projetos criados com `ticket_number` preenchido (excluindo `Modelos TN`) passam pelos triggers `BEFORE INSERT` `trg_z_handle_infra_dispatch` e `trg_z_handle_adherence_dispatch` (carimbando flags de trava única após `trg_projects_before_insert`) e pelo trigger `AFTER INSERT` `trg_z_after_insert_initial_dispatches`, que registra auditoria em `public.automation_dispatches` e dispara os 3 webhooks iniciais (`novo_projeto_0800`, `analise_infraestrutura`, `analise_aderencia`) sem duplicidade.
+  * **Roteamento de Análise de Aderência (`adherence_started`):** Destinatários exclusivos do papel `gestao_agendas` (`Marcus Ortiz`, `Maria Santos` e `Lunna Santana`, sem CC). O payload inclui `system_implementers` resolvido via `public.get_system_implementers_for_project(system_type)` (cruzando `user_operational_roles` `'implantador'`, `user_operational_systems` e `implantador_vacations`), exibindo no corpo do e-mail os implantadores habilitados para aquele sistema com alerta de férias quando aplicável.
+  * **Disparo de Transição de Conhecimento (`dtc_completed` → `/webhook/transicao-concluida`):** Ativo no workflow n8n `Siplan HUB - Disparos de E-mail` (`VAk1tzlGGFjETZuA`, Faixa 9), envia `TO` para Service Desk / Pós-Implantação, Líder Técnico, Backoffice (`implantacao_bko`), Implantador do projeto e autor do DTC, e `CC` para Diretoria, Equipe de Produtos do sistema e responsáveis técnicos do projeto, anexando dinamicamente do bucket privado `project-files` o `DTC.pdf`, `DTC.html` e todos os documentos assinados (`signed_attachments`), com destaques qualitativos (sem expor senhas) e 3 botões diretos para `https://hub.siplan.com.br`. *(Ref. arquitetural: `docs/adr/0001-atomic-stage-dispatch-triggers-and-routing.md`.)*
+  * Contas desativadas (`profiles.is_active = false`, ex.: ex-colaboradores) nunca entram em destinatários, `responsible_name_mapping` nem `@menções`.
+* **Radar de Cobertura & Bus Factor (`/admin/mapeamento` → aba *Radar & Risco*) e Férias Universais (`/admin/vacations`):**
+  * `implantador_vacations` suporta qualquer colaborador ativo do HUB (`user_id`, `role_label`) mantendo os slugs oficiais de `CALENDAR_MEMBERS` para o Gantt de `/calendar`.
+  * O Radar cruza Sistemas (Orion e Legados) × Papéis-Chave × Férias nos próximos 30 dias (sinalizando `N/A (Legado)` para Implantador/Pós em sistemas Legados).
+* **Sincronização nas Telas Operacionais:**
+  * Notificações em `useNotifications.ts` suportam múltiplas equipes (`profiles.teams[]`).
+  * Menções `@analista` em `GeneralInfoTab.tsx` carregam colaboradores ativos priorizando especialistas do sistema do projeto e disparam notificação `type = 'mention'` no sino ao salvar.
+  * Seletores de responsável das Etapas 1–6 e Produtos Secundários (`Fila Remota SD` sugerindo `Bruno Fernandes` + SD do sistema) priorizam os especialistas mapeados e exibem alertas `🌴 Em Férias`.
+  * `PosPanorama.tsx` e `DeploymentsTickets.tsx` aplicam filtro contextual *"Meus Sistemas"* com reset em 1 clique e exibem especialistas mapeados no modal do chamado (`Chamado0800DetailDialog.tsx`).
+  * `CopilotChat.tsx` exibe o card **"Meu Briefing Operacional da Semana"** via RPC `public.get_my_operational_briefing()`, personalizado por sistema e papel do usuário logado.
+
+### 14.7. Reformulação da Navegação Lateral (Sidebar v2 Dual-Rail)
+* **Arquitetura Data-Driven (`src/constants/sidebarNavigation.ts` + `src/components/Layout/Sidebar/*`):** Substitui o antigo monólito hardcoded em `AppSidebar.tsx` por uma navegação Dual-Rail compacta (`52px` rail + `220px` painel = `272px` expandida / `52px` colapsada, com persistência real do cookie `sidebar:state`), preservando 100% do contrato de `src/constants/menuItems.ts` (`Home.tsx`, `ModuleOverview.tsx`, `contextualHeaderAction.ts`, `useMyDay.ts`).
+* **Organização em 7 Macro-Domínios + Administração:** `Início` (Acesso Rápido + Fixados/Pin por usuário), `Implantação` (Gestão & Cronograma, Preparação & Infra, Campo & Implantadores), `Conversão & TN` (Conversão de Dados, Modelos Editor OrionTN), `Comercial & CS` (Pré-Venda & Cartórios, CS/CX Operação e Experiência), `Suporte & Pós` (Service Desk, Pós-Implantação & 0800), `BI & Novidades` (Dashboard, Relatórios PDF, Orion Changelog), `IA & Base` (Copiloto, Assistentes & RAG) e `Administração` (4 categorias compartilhadas com `AdminLayout.tsx`).
+* **Recursos e Ergonomia:** Hierarquia visual em 4 níveis com paleta semântica por área, rodapé de perfil unificado (1 único avatar no rail alinhado com nome, papel e `SystemColorDot` no painel), Busca Rápida global (`Ctrl+K` / `⌘K`) com sinônimos operacionais (`DTC`, `0800`, `Ellevo`, `NPS`, `Gantt`, `férias`), Flyout animado com clamp vertical no estado colapsado e Drawer mobile PWA com botão `X` visível, chips de macro-domínios e respeito a `safe-area-inset-*`.
+
+
 

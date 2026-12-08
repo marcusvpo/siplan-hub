@@ -59,25 +59,25 @@ export const OFFICIAL_IMPLANTADORES_NAMES = IMPLANTADOR_SPECIALTIES.map((i) => i
  * Estilização visual (cores e badges) para cada sistema/especialidade
  */
 export const SYSTEM_BADGE_STYLES: Record<string, { label: string; badgeClass: string; dotColor: string }> = {
+  "Orion TN": {
+    label: "Orion TN",
+    badgeClass: "bg-rose-500/10 text-[#be123c] dark:text-rose-300 border-[#d3123f]/30",
+    dotColor: "bg-[#d3123f]",
+  },
   "Orion PRO": {
     label: "Orion PRO",
     badgeClass: "bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/30",
-    dotColor: "bg-blue-500",
-  },
-  "Orion TN": {
-    label: "Orion TN",
-    badgeClass: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30",
-    dotColor: "bg-emerald-500",
+    dotColor: "bg-blue-600",
   },
   "Orion REG": {
     label: "Orion REG",
-    badgeClass: "bg-purple-500/10 text-purple-700 dark:text-purple-300 border-purple-500/30",
-    dotColor: "bg-purple-500",
+    badgeClass: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30",
+    dotColor: "bg-emerald-600",
   },
   "WebRI": {
     label: "WebRI",
-    badgeClass: "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30",
-    dotColor: "bg-amber-500",
+    badgeClass: "bg-slate-500/10 text-slate-700 dark:text-slate-300 border-slate-500/30",
+    dotColor: "bg-slate-500",
   },
 };
 

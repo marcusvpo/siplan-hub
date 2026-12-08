@@ -106,7 +106,7 @@ Garante que o fluxo só continue se o status novo for `'in-progress'` e o anteri
 Dispara o e-mail em formato HTML premium para a equipe.
 *   **Name:** `Email - Solicitação de Configuração`
 *   **Authentication:** `SMTP Credentials` (utilizar a conta de e-mail remetente padrão do Siplan)
-*   **To Email:** `marcus.vinicius@siplan.com.br, hugo.santariosi@siplan.com.br, bruno.fernandes@siplan.com.br, alex.silva@siplan.com.br`
+*   **To Email:** Dinâmico via `notification_routing_rules` (`resolve_event_routing_recipients('environment_started')` -> payload `to_emails` / `cc_emails`, contemplando equipe ativa de Infra & Ambiente e BKO; ex-colaboradores desativados nunca são incluídos).
 *   **Subject:** `⚙️ [SIPLAN HUB] Solicitação de Preparação de Ambiente — {{ $json.body.record.client_name }} (#{{ $json.body.record.ticket_number }})`
 *   **Format:** `HTML`
 *   **Body (HTML):** *(Código HTML completo disponível na Seção 4)*

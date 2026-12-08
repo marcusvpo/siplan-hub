@@ -11,6 +11,8 @@ export interface Vacation {
   id: string;
   implantador_name: string;
   implantador_id: string | null;
+  user_id?: string | null;
+  role_label?: string | null;
   start_date: string;
   end_date: string;
   description: string | null;
@@ -22,9 +24,76 @@ export interface Vacation {
 export interface VacationInput {
   implantador_name: string;
   implantador_id?: string | null;
+  user_id?: string | null;
+  role_label?: string | null;
   start_date: string;
   end_date: string;
   description?: string | null;
+}
+
+export interface CollaboratorVacationStatus {
+  isActiveNow: boolean;
+  isUpcoming: boolean;
+  vacation: Vacation | null;
+  label: string | null;
+}
+
+function formatShortBrDate(isoDate: string): string {
+  const parts = isoDate.split("-");
+  if (parts.length !== 3) return isoDate;
+  return `${parts[2]}/${parts[1]}`;
+}
+
+export function getCollaboratorVacationStatus(
+  vacations: Vacation[],
+  target: { userId?: string | null; fullName?: string | null; implantadorId?: string | null },
+  referenceDate: Date = new Date(),
+  upcomingWindowDays = 30
+): CollaboratorVacationStatus {
+  const todayStr = referenceDate.toISOString().split("T")[0];
+  const futureDate = new Date(referenceDate);
+  futureDate.setDate(futureDate.getDate() + upcomingWindowDays);
+  const futureStr = futureDate.toISOString().split("T")[0];
+  const normName = target.fullName ? normalizeText(target.fullName) : "";
+
+  const matching = vacations
+    .filter((v) => {
+      if (target.userId && v.user_id && v.user_id === target.userId) return true;
+      if (target.implantadorId && v.implantador_id && v.implantador_id === target.implantadorId) {
+        return true;
+      }
+      if (normName && normalizeText(v.implantador_name) === normName) return true;
+      return false;
+    })
+    .sort((a, b) => a.start_date.localeCompare(b.start_date));
+
+  const active = matching.find((v) => v.start_date <= todayStr && v.end_date >= todayStr) || null;
+  if (active) {
+    return {
+      isActiveNow: true,
+      isUpcoming: false,
+      vacation: active,
+      label: `Em férias (${formatShortBrDate(active.start_date)} a ${formatShortBrDate(active.end_date)})`,
+    };
+  }
+
+  const upcoming =
+    matching.find((v) => v.start_date > todayStr && v.start_date <= futureStr) || null;
+  if (upcoming) {
+    return {
+      isActiveNow: false,
+      isUpcoming: true,
+      vacation: upcoming,
+      label: `Férias em breve (${formatShortBrDate(upcoming.start_date)} a ${formatShortBrDate(upcoming.end_date)})`,
+    };
+  }
+
+  return {
+    isActiveNow: false,
+    isUpcoming: false,
+    vacation: null,
+    label: null,
+  };
 }
 
 export function useVacations() {

@@ -22,7 +22,9 @@ export function useHubCollaborators() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("profiles")
-        .select("id, full_name, email, role, team")
+        .select("id, full_name, email, role, team, is_active")
+        .neq("is_active", false)
+        .neq("role", "Sem acesso")
         .order("full_name", { ascending: true });
 
       if (error) {

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -21,6 +21,7 @@ import {
 import { EllevoTicketLink } from "@/components/EllevoTicketLink";
 import { MarkdownLite, markdownLiteToHtml } from "@/components/MarkdownLite";
 import { useModelWorkerStatus } from "@/hooks/useModelGenerationJobs";
+import { useMyMappedSystems } from "@/hooks/useOperationalMapping";
 import { toast } from "sonner";
 import {
   Headset,
@@ -109,6 +110,18 @@ export function PanoramaBase({ escopo, titulo, descricao }: PanoramaBaseProps) {
   const [cartorio, setCartorio] = useState<string | null>(null);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [mobileSection, setMobileSection] = useState<MobileSection>("resumo");
+  const { orionNames, singleOrionSystemName, hasSpecificOrionSubset } = useMyMappedSystems();
+  const appliedProfileDefaultRef = useRef(false);
+  const [profileAutoFiltered, setProfileAutoFiltered] = useState(false);
+
+  useEffect(() => {
+    if (appliedProfileDefaultRef.current || !singleOrionSystemName) return;
+    if ((PRODUTOS as readonly string[]).includes(singleOrionSystemName)) {
+      appliedProfileDefaultRef.current = true;
+      setProduto(singleOrionSystemName);
+      setProfileAutoFiltered(true);
+    }
+  }, [singleOrionSystemName]);
 
   const [inicioQuery, fimQuery] = useMemo((): [string | null, string | null] => {
     if (periodo === "custom") return [dataInicio || null, dataFim || null];
@@ -412,6 +425,50 @@ export function PanoramaBase({ escopo, titulo, descricao }: PanoramaBaseProps) {
       </div>
 
       {/* Barra de filtros */}
+      {hasSpecificOrionSubset && (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-primary/25 bg-primary/5 px-3 py-2 text-xs">
+          <span className="font-semibold text-primary">
+            {profileAutoFiltered && produto !== "todos"
+              ? `Filtrado pelo seu perfil (${produto})`
+              : `Meus sistemas mapeados: ${orionNames.join(", ")}`}
+          </span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {orionNames.map((sysName) => (
+              <Button
+                key={sysName}
+                type="button"
+                size="sm"
+                variant={produto === sysName ? "default" : "outline"}
+                className="h-6 px-2 text-[11px]"
+                onClick={() => {
+                  setProduto(sysName);
+                  setProfileAutoFiltered(true);
+                  setPagina(1);
+                }}
+              >
+                {sysName}
+              </Button>
+            ))}
+            {produto !== "todos" && (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="h-6 gap-1 px-2 text-[11px] text-muted-foreground hover:text-foreground"
+                onClick={() => {
+                  setProduto("todos");
+                  setProfileAutoFiltered(false);
+                  setPagina(1);
+                }}
+              >
+                <X className="h-3 w-3" />
+                Ver todos
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
+
       <Card className="min-w-0">
         <CardContent className="space-y-2.5 p-3">
           <div className="space-y-2 md:hidden">

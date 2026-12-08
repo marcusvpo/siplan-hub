@@ -182,18 +182,20 @@ function MentionPillComponent({
   route?: string;
 }) {
   const [editor] = useLexicalComposerContext();
-  const { project, onNavigateToStage } = useEditorProjectContext();
+  const { project, onNavigateToStage, analysts } = useEditorProjectContext();
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [unlocked, setUnlocked] = useState(false);
   const [draftLabel, setDraftLabel] = useState(label);
 
   const isEditable = editor.isEditable();
   const stageInfo = mentionKind === "stage" ? getStageLiveInfo(project, mentionId) : null;
+  const analystCatalog = analysts && analysts.length > 0 ? analysts : HUB_ANALYSTS;
   const analystInfo =
     mentionKind === "analyst"
-      ? HUB_ANALYSTS.find(
+      ? analystCatalog.find(
           (a) =>
             a.id === mentionId ||
+            a.userId === mentionId ||
             a.name.toLowerCase() === label.toLowerCase(),
         )
       : null;

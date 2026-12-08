@@ -5,7 +5,7 @@ import { ModeToggle } from "@/components/mode-toggle";
 import { useTelemetryAffinity } from "@/hooks/useTelemetryAffinity";
 import { Button } from "@/components/ui/button";
 import { useNavigate, useLocation } from "react-router-dom";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Search } from "lucide-react";
 import { NotificationBell } from "@/components/NotificationBell";
 import { PageHelpDrawer } from "./PageHelpDrawer";
 import { PwaInstallButton, PwaInstallDialog } from "@/components/pwa/PwaInstallControls";
@@ -53,8 +53,8 @@ export function MainLayout({ children }: MainLayoutProps) {
       defaultOpen={true}
       style={
         {
-          "--sidebar-width": "18rem",
-          "--sidebar-width-icon": "5rem",
+          "--sidebar-width": "272px",
+          "--sidebar-width-icon": "52px",
         } as React.CSSProperties
       }
     >
@@ -76,6 +76,20 @@ export function MainLayout({ children }: MainLayoutProps) {
                   <ArrowRight className="h-4 w-4" />
                 </Button>
               )}
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-9 gap-2 px-2.5 text-muted-foreground hover:text-foreground"
+                title="Busca rápida de telas (Ctrl+K)"
+                aria-label="Busca rápida de telas"
+                onClick={() => window.dispatchEvent(new CustomEvent("siplan:open-command-palette"))}
+              >
+                <Search className="h-4 w-4" />
+                <span className="hidden lg:inline text-xs">Buscar</span>
+                <kbd className="hidden lg:inline-flex h-5 items-center rounded border bg-muted px-1.5 font-mono text-[10px] font-medium text-muted-foreground">
+                  Ctrl+K
+                </kbd>
+              </Button>
               <PwaInstallButton visible={location.pathname === "/"} />
               <NotificationBell />
               <PageHelpDrawer />

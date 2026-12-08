@@ -22,6 +22,7 @@ export * from './services/pdfService';
 export * from './templates/BaseReportTemplate';
 export * from './templates/WeeklyExecutiveReportTemplate';
 export * from './templates/SdClosuresReportTemplate';
+export * from './templates/KnowledgeTransitionReportTemplate';
 
 // Relatório Executivo Semanal de Implantação
 export * from './types/weeklyReport';

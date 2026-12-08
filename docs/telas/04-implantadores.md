@@ -233,46 +233,31 @@ Tela **em construção** (placeholder). Comunica a intenção da futura funciona
 
 ---
 
-## 6. Documento de Transição de Conhecimento — DTC
+## 6. Biblioteca e Editor de Transição de Conhecimento — DTC
 
-- **Rota:** `/implantadores/transicao`
-- **Arquivo-fonte:** [TransicaoPlaceholder.tsx](../../src/pages/implantadores/TransicaoPlaceholder.tsx)
-- **Acesso:** Rota autenticada. Ações de aprovação restritas a admin ou ao analista responsável (ver estados).
+- **Rotas:**
+  - `/implantadores/transicao` → [TransicaoPlaceholder.tsx](../../src/pages/implantadores/TransicaoPlaceholder.tsx) (**Biblioteca Oficial de DTCs**)
+  - `/projects/:id/transition` → [ProjectTransitionForm.tsx](../../src/pages/ProjectTransitionForm.tsx) (**Editor, Visualizador e Histórico do DTC**)
+- **Acesso:** Protegido por `RequirePermission resource="implantadores_transicao"`.
+- **Persistência:** Tabela dedicada `public.project_knowledge_transitions` (`document_data` JSONB + `signed_attachments` JSONB + `pdf_storage_path` + `html_storage_path` + trava única `email_dispatch_done`). Registros legados anteriormente salvos em `projects.custom_fields->'dtc'` foram migrados de forma lossless via `20261203170000_migrate_legacy_dtc_to_transitions.sql` e possuem adaptador automático (`src/modules/dtc/legacyAdapter.ts`).
 
-> **Atenção:** apesar do nome do arquivo/componente ser `TransicaoPlaceholder`, esta **NÃO é uma tela placeholder** — é a implementação completa e mais extensa do módulo (~4.300 linhas). O nome é um legado; a funcionalidade está pronta.
+### Biblioteca (`/implantadores/transicao`)
+- Exibe apenas projetos que já possuem DTC criado, com KPIs (Total, Finalizados, Em Rascunho, Pendências Abertas), busca por cartório/chamado/implantador/oficial, filtros por status e sistema, botão **"+ Novo DTC"** para iniciar novos documentos e ações diretas (**Visualizar**, **Editar**, **PDF**, **HTML**, **Ficha do Projeto**).
+- Deep-links `/implantadores/transicao?project=<id>` redirecionam automaticamente para `/projects/<id>/transition`.
 
-### Objetivo
-Elaborar, revisar, aprovar e emitir (imprimir/exportar PDF) o **Documento de Transição de Conhecimento (DTC)** de um projeto — o handoff da equipe de implantação para o pós-implantação/suporte. Reúne identificação da serventia, infraestrutura/acessos, conversão, relato técnico, pendências/chamados e considerações finais.
-
-### Dados e Hooks
-- `useAuth()` → `fullName`, `isAdmin`.
-- `useProjectsV2()` → `updateProject` (mutation de persistência).
-- `useTimeline()` → `addAutoLog` (log automático na timeline do projeto).
-- `useTeamMembers()` → `members` (autocomplete de responsáveis).
-- `useProjectDetails(selectedProjectId)` → carrega o projeto selecionado (lazy).
-- `useAutoSave<DTCData>(...)` → salvamento automático com debounce de 1s (`useAutoSave`).
-- `useQueryClient()` → invalidação de `["projectDetails", selectedProjectId]` após mudanças de status.
-- Queries Supabase diretas:
-  - Lista de seleção: `supabase.from("projects").select("id, client_name, ticket_number, system_type, post_status").eq("is_deleted", false)` (React Query key `["projectsSelectDtc"]`).
-  - Notificações: `supabase.from("profiles").select(...).in("full_name", ...)` + insert em `notifications`.
-- Persistência: o DTC é gravado em `projects.customFields.dtc` (objeto `DTCData`). Dados de ambiente (postgres, acessos remotos, SO, login/senha) são **espelhados de/para** `projects.stages.environment`, e o estágio `post` recebe `status` derivado do status do DTC (`dtcStatusToStageStatus`).
-
-### Modelo de dados (`DTCData`)
-Objeto rico com, entre outros: `responsible`, `analystResponsible`, `serventia`, `oficial` (Tabelião/Oficial Titular), `clientResponsible` + telefone, `keyUsersList[]`, `systemsInstalled`/`systemVersionsList{}`, `postgres*`, `remoteAccessList[]` (AnyDesk/TeamViewer/RustDesk/Outro), `so*`/`os*`, `hadConversion`/`convertedData`, `implantationProcess` (rich text Lexical), `implantationProcessLogs[]`, `implantationGainsList[]`, `implantationPendingList[]`, `implantationSuggestionsList[]`, `clientSatisfactionScore`, `employeesList[]`, `finalConsiderations`, `tickets[]` e `status`.
-
-### Componentes principais
-- Seletor de projeto + cabeçalho com status e ações.
-- `Tabs`: **Identificação**, **Infra & Acesso**, **Relato Técnico**, **Chamados pendentes**, **Histórico** (usa `LogsTab`), **Visualizar** (preview A4 para impressão/PDF).
-- `RichTextEditor` (Lexical) para campos textuais; `LexicalRenderer` para renderizar no preview; `getLexicalText`/`getLexicalTextLength` para extrair texto puro (usado pelo leitor de voz e progresso).
-- Listas editáveis com drag-and-drop (`@dnd-kit`) via `SortableItem`.
-- `AutocompleteInput` (responsáveis), máscara de telefone (`formatPhoneNumber`), validação de IP/porta do Postgres (`getIpValidationMessage`, porta padrão 5432).
-- Suíte WhatsApp: exportar contatos `.vcf` (`handleExportVcf`), exportar `.zip` de vCards (`handleExportZip`, usa `jszip` dinâmico), copiar telefones e abrir `wa.me`.
-
-### Leitor de voz (Text-to-Speech)
-Na aba **Visualizar**, há um leitor de voz baseado na Web Speech API (`window.speechSynthesis` / `SpeechSynthesisUtterance`):
-- **Seção de leitura** (`speechSection`): Tudo (Completo) ou seções 1–5 (1. Identificação, 2. Infra & Acessos, 3. Conversão, 4. Relato Técnico, 5. Pendências). O texto de cada seção é montado dinamicamente a partir do `localDtc`.
-- **Voz** (`selectedVoiceURI`): filtra vozes com `lang` contendo "pt" (pt-BR); default = voz padrão do SO ou a primeira pt.
-- **Velocidade** (`speechRate`): 0.75x / 1.0x / 1.25x / 1.5x / 2.0x.
+### Editor Unificado (`/projects/:id/transition`)
+- **Modos no topo:** **Edição** | **Visualização (`?mode=view`)** | **Histórico (`LogsTab`)**.
+- **Estrutura de Seções (padrão HTML corporativo Siplan):**
+  - Resumo sincronizado do HUB + Alerta de Produtos Secundários (`useProjectSecondaryTickets`) + Documentos Assinados Anexados no topo (`DtcSignedAttachmentsCard`).
+  - **01. Dados do Cliente & Contato** (Oficial, Contato Principal + WhatsApp, Telefone, E-mail, Key Users derivados).
+  - **02. Acessos & Credenciais** (sincronizado da Etapa 4/1 com olho de senha e cópia rápida).
+  - **03. Situação da Implantação** (RichText com ditado por voz + **Acompanhamento Diário** por data).
+  - **04. Movimentações Pós-Virada** (presets por sistema).
+  - **05. Equipe Local da Serventia** (Key User, cargo, setor, telefone + **Suíte WhatsApp** `.vcf`/`.zip`/copiar/compartilhar).
+  - **06. Pontos Positivos & Ganhos Operacionais** (lista rápida + ganhos estruturados por produto/setor).
+  - **07. Pendências, Sugestões de Melhoria & Chamados (0800)** (`DtcOperationalBlocksEditor` + links Ellevo).
+  - **08. Satisfação do Cliente & Considerações Finais** (1–5 estrelas + botão **Gerar com IA** via `useDtcAiJobs` / `vm-worker/src/processDtcJob.ts` + ditado por voz + seções complementares).
+- **Visualização & Exportação:** `TransitionDocumentViewer` (com **Ouvir DTC** via Web Speech API), PDF oficial via `@react-pdf/renderer` (`KnowledgeTransitionReportTemplate`) e HTML interativo standalone (`exportHtml.ts`).
 - Botão **Ouvir/Parar** (`toggleSpeech`); trocar seção, voz ou velocidade durante a leitura reinicia a fala (`useEffect` cancela e reinicia após 100ms). A fala é cancelada no unmount.
 
 ### Fluxos e Interações

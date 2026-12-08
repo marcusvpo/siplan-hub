@@ -980,6 +980,350 @@ export type CsCxNpsAccessEventInsert = {
 
 export type CsCxNpsAccessEventUpdate = Partial<CsCxNpsAccessEventInsert>;
 
+export type ProjectKnowledgeTransitionRow = {
+  id: string;
+  project_id: string;
+  status: "draft" | "completed";
+  document_data: Json;
+  signed_attachments: Json;
+  pdf_storage_path: string | null;
+  html_storage_path: string | null;
+  email_dispatched_at: string | null;
+  email_dispatch_done: boolean;
+  email_dispatched_by: string | null;
+  email_dispatch_skipped: boolean;
+  email_dispatch_skip_reason: string | null;
+  submitted_at: string | null;
+  submitted_by: string | null;
+  created_by: string | null;
+  updated_by: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ProjectKnowledgeTransitionInsert = {
+  id?: string;
+  project_id: string;
+  status?: "draft" | "completed";
+  document_data?: Json;
+  signed_attachments?: Json;
+  pdf_storage_path?: string | null;
+  html_storage_path?: string | null;
+  email_dispatched_at?: string | null;
+  email_dispatch_done?: boolean;
+  email_dispatched_by?: string | null;
+  email_dispatch_skipped?: boolean;
+  email_dispatch_skip_reason?: string | null;
+  submitted_at?: string | null;
+  submitted_by?: string | null;
+  created_by?: string | null;
+  updated_by?: string | null;
+  created_at?: string;
+  updated_at?: string;
+};
+
+export type ProjectKnowledgeTransitionUpdate = Partial<ProjectKnowledgeTransitionInsert>;
+
+export type OperationalSystemRow = {
+  id: string;
+  slug: string;
+  name: string;
+  category: "orion" | "legacy";
+  family: string;
+  color_key: string;
+  segment: string | null;
+  display_order: number;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export type OperationalSystemInsert = {
+  id?: string;
+  slug: string;
+  name: string;
+  category: "orion" | "legacy";
+  family?: string;
+  color_key?: string;
+  segment?: string | null;
+  display_order?: number;
+  is_active?: boolean;
+  created_at?: string;
+  updated_at?: string;
+};
+
+export type OperationalSystemUpdate = Partial<OperationalSystemInsert>;
+
+export type OperationalRoleRow = {
+  id: string;
+  slug: string;
+  name: string;
+  description: string | null;
+  badge_color: string;
+  is_leadership: boolean;
+  receives_dtc_transition: boolean;
+  dtc_bucket: "diretoria" | "produtos" | "pos_implantacao" | null;
+  display_order: number;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export type OperationalRoleInsert = {
+  id?: string;
+  slug: string;
+  name: string;
+  description?: string | null;
+  badge_color?: string;
+  is_leadership?: boolean;
+  receives_dtc_transition?: boolean;
+  dtc_bucket?: "diretoria" | "produtos" | "pos_implantacao" | null;
+  display_order?: number;
+  is_active?: boolean;
+  created_at?: string;
+  updated_at?: string;
+};
+
+export type OperationalRoleUpdate = Partial<OperationalRoleInsert>;
+
+export type UserOperationalRoleRow = {
+  user_id: string;
+  role_id: string;
+  created_at: string;
+};
+
+export type UserOperationalRoleInsert = {
+  user_id: string;
+  role_id: string;
+  created_at?: string;
+};
+
+export type UserOperationalRoleUpdate = Partial<UserOperationalRoleInsert>;
+
+export type UserOperationalSystemRow = {
+  user_id: string;
+  system_id: string;
+  is_primary: boolean;
+  created_at: string;
+};
+
+export type UserOperationalSystemInsert = {
+  user_id: string;
+  system_id: string;
+  is_primary?: boolean;
+  created_at?: string;
+};
+
+export type UserOperationalSystemUpdate = Partial<UserOperationalSystemInsert>;
+
+export type NotificationRoutingRuleRow = {
+  id: string;
+  event_key: string;
+  event_label: string;
+  description: string | null;
+  stage: string;
+  is_active: boolean;
+  filter_by_project_system: boolean;
+  inapp_role_slugs: string[];
+  inapp_teams: string[];
+  email_to_role_slugs: string[];
+  email_cc_role_slugs: string[];
+  include_project_implementer: boolean;
+  include_stage_responsible: boolean;
+  include_admins_inapp: boolean;
+  extra_emails: string[];
+  updated_at: string;
+  updated_by: string | null;
+};
+
+export type NotificationRoutingRuleInsert = {
+  id?: string;
+  event_key: string;
+  event_label: string;
+  description?: string | null;
+  stage?: string;
+  is_active?: boolean;
+  filter_by_project_system?: boolean;
+  inapp_role_slugs?: string[];
+  inapp_teams?: string[];
+  email_to_role_slugs?: string[];
+  email_cc_role_slugs?: string[];
+  include_project_implementer?: boolean;
+  include_stage_responsible?: boolean;
+  include_admins_inapp?: boolean;
+  extra_emails?: string[];
+  updated_at?: string;
+  updated_by?: string | null;
+};
+
+export type NotificationRoutingRuleUpdate = Partial<NotificationRoutingRuleInsert>;
+
+export type ImplantadorVacationRow = {
+  id: string;
+  implantador_name: string;
+  implantador_id: string | null;
+  user_id: string | null;
+  role_label: string | null;
+  start_date: string;
+  end_date: string;
+  description: string | null;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ImplantadorVacationInsert = {
+  id?: string;
+  implantador_name: string;
+  implantador_id?: string | null;
+  user_id?: string | null;
+  role_label?: string | null;
+  start_date: string;
+  end_date: string;
+  description?: string | null;
+  created_by?: string | null;
+  created_at?: string;
+  updated_at?: string;
+};
+
+export type ImplantadorVacationUpdate = Partial<ImplantadorVacationInsert>;
+
+export type CommercialPriorityLevel =
+  | "acordo_comercial"
+  | "maxima"
+  | "alta"
+  | "padrao"
+  | "aguardar";
+
+export type CommercialSheetStatus =
+  | "pending"
+  | "partial_delivered"
+  | "awaiting_billing"
+  | "do_not_prioritize"
+  | "removed_from_sheet";
+
+export type CommercialPriorityRuleRow = {
+  id: string;
+  is_active: boolean;
+  weight_mrr: number;
+  weight_impl: number;
+  maxima_mrr_threshold: number;
+  alta_mrr_threshold: number;
+  mrr_reference_ceiling: number;
+  impl_per_week_ceiling: number;
+  system_baseline_weeks: Record<string, number>;
+  alert_stalled_days_priority: number;
+  updated_by: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type CommercialPriorityRuleInsert = {
+  id?: string;
+  is_active?: boolean;
+  weight_mrr?: number;
+  weight_impl?: number;
+  maxima_mrr_threshold?: number;
+  alta_mrr_threshold?: number;
+  mrr_reference_ceiling?: number;
+  impl_per_week_ceiling?: number;
+  system_baseline_weeks?: Record<string, number>;
+  alert_stalled_days_priority?: number;
+  updated_by?: string | null;
+  created_at?: string;
+  updated_at?: string;
+};
+
+export type CommercialPriorityRuleUpdate = Partial<CommercialPriorityRuleInsert>;
+
+export type CommercialBacklogEntryRow = {
+  id: string;
+  cod_pn: string;
+  client_name_sheet: string;
+  system_type: "Orion TN" | "Orion PRO" | "Orion REG";
+  sales_order_number_sheet: number;
+  contract_number: string | null;
+  sale_date: string | null;
+  training_date_sheet: string | null;
+  sheet_status: CommercialSheetStatus;
+  partial_delivery_note: string | null;
+  matched_project_id: string | null;
+  match_method: "sales_order" | "cod_pn" | "fuzzy_name" | "unmatched" | null;
+  divergences: unknown;
+  priority_level: CommercialPriorityLevel;
+  internal_rank_order: number;
+  priority_reasons: string[];
+  commercial_agreement: boolean;
+  commercial_agreement_reason: string | null;
+  commercial_agreement_by: string | null;
+  commercial_agreement_at: string | null;
+  criticality_flags: unknown;
+  last_synced_at: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type CommercialBacklogEntryInsert = {
+  id?: string;
+  cod_pn: string;
+  client_name_sheet: string;
+  system_type: "Orion TN" | "Orion PRO" | "Orion REG";
+  sales_order_number_sheet?: number;
+  contract_number?: string | null;
+  sale_date?: string | null;
+  training_date_sheet?: string | null;
+  sheet_status?: CommercialSheetStatus;
+  partial_delivery_note?: string | null;
+  matched_project_id?: string | null;
+  match_method?: "sales_order" | "cod_pn" | "fuzzy_name" | "unmatched" | null;
+  divergences?: unknown;
+  priority_level?: CommercialPriorityLevel;
+  internal_rank_order?: number;
+  priority_reasons?: string[];
+  commercial_agreement?: boolean;
+  commercial_agreement_reason?: string | null;
+  commercial_agreement_by?: string | null;
+  commercial_agreement_at?: string | null;
+  criticality_flags?: unknown;
+  last_synced_at?: string;
+  created_at?: string;
+  updated_at?: string;
+};
+
+export type CommercialBacklogEntryUpdate = Partial<CommercialBacklogEntryInsert>;
+
+export type CommercialBacklogSyncRunRow = {
+  id: string;
+  source: "power_automate" | "windows_sync" | "hub_upload" | "n8n_webhook" | "recalc";
+  file_sha256: string | null;
+  triggered_by: string | null;
+  rows_read: number;
+  entries_upserted: number;
+  matched_count: number;
+  unmatched_count: number;
+  divergences_count: number;
+  status: "success" | "error";
+  error_message: string | null;
+  created_at: string;
+};
+
+export type CommercialBacklogSyncRunInsert = {
+  id?: string;
+  source: "power_automate" | "windows_sync" | "hub_upload" | "n8n_webhook" | "recalc";
+  file_sha256?: string | null;
+  triggered_by?: string | null;
+  rows_read?: number;
+  entries_upserted?: number;
+  matched_count?: number;
+  unmatched_count?: number;
+  divergences_count?: number;
+  status: "success" | "error";
+  error_message?: string | null;
+  created_at?: string;
+};
+
+export type CommercialBacklogSyncRunUpdate = Partial<CommercialBacklogSyncRunInsert>;
+
 export type Tables<TableName extends string> =
   TableName extends "projects" ? ProjectRow
     : TableName extends "timeline_events" ? TimelineEventRow
@@ -1013,6 +1357,16 @@ export type Tables<TableName extends string> =
                                               : TableName extends "cs_cx_nps_invitations" ? CsCxNpsInvitationRow
                                               : TableName extends "cs_cx_nps_access_events" ? CsCxNpsAccessEventRow
                                               : TableName extends "project_credentials" ? ProjectCredentialsRow
+                                              : TableName extends "project_knowledge_transitions" ? ProjectKnowledgeTransitionRow
+                                              : TableName extends "operational_systems" ? OperationalSystemRow
+                                              : TableName extends "operational_roles" ? OperationalRoleRow
+                                              : TableName extends "user_operational_roles" ? UserOperationalRoleRow
+                                              : TableName extends "user_operational_systems" ? UserOperationalSystemRow
+                                              : TableName extends "notification_routing_rules" ? NotificationRoutingRuleRow
+                                              : TableName extends "implantador_vacations" ? ImplantadorVacationRow
+                                              : TableName extends "commercial_priority_rules" ? CommercialPriorityRuleRow
+                                              : TableName extends "commercial_backlog_entries" ? CommercialBacklogEntryRow
+                                              : TableName extends "commercial_backlog_sync_runs" ? CommercialBacklogSyncRunRow
                                     : UntypedSupabaseShape;
 
 export type TablesInsert<TableName extends string> =
@@ -1048,6 +1402,16 @@ export type TablesInsert<TableName extends string> =
                                               : TableName extends "cs_cx_nps_invitations" ? CsCxNpsInvitationInsert
                                               : TableName extends "cs_cx_nps_access_events" ? CsCxNpsAccessEventInsert
                                               : TableName extends "project_credentials" ? ProjectCredentialsInsert
+                                              : TableName extends "project_knowledge_transitions" ? ProjectKnowledgeTransitionInsert
+                                              : TableName extends "operational_systems" ? OperationalSystemInsert
+                                              : TableName extends "operational_roles" ? OperationalRoleInsert
+                                              : TableName extends "user_operational_roles" ? UserOperationalRoleInsert
+                                              : TableName extends "user_operational_systems" ? UserOperationalSystemInsert
+                                              : TableName extends "notification_routing_rules" ? NotificationRoutingRuleInsert
+                                              : TableName extends "implantador_vacations" ? ImplantadorVacationInsert
+                                              : TableName extends "commercial_priority_rules" ? CommercialPriorityRuleInsert
+                                              : TableName extends "commercial_backlog_entries" ? CommercialBacklogEntryInsert
+                                              : TableName extends "commercial_backlog_sync_runs" ? CommercialBacklogSyncRunInsert
                                     : UntypedSupabaseShape;
 
 export type TablesUpdate<TableName extends string> =
@@ -1083,4 +1447,14 @@ export type TablesUpdate<TableName extends string> =
                                               : TableName extends "cs_cx_nps_invitations" ? CsCxNpsInvitationUpdate
                                               : TableName extends "cs_cx_nps_access_events" ? CsCxNpsAccessEventUpdate
                                               : TableName extends "project_credentials" ? ProjectCredentialsUpdate
+                                              : TableName extends "project_knowledge_transitions" ? ProjectKnowledgeTransitionUpdate
+                                              : TableName extends "operational_systems" ? OperationalSystemUpdate
+                                              : TableName extends "operational_roles" ? OperationalRoleUpdate
+                                              : TableName extends "user_operational_roles" ? UserOperationalRoleUpdate
+                                              : TableName extends "user_operational_systems" ? UserOperationalSystemUpdate
+                                              : TableName extends "notification_routing_rules" ? NotificationRoutingRuleUpdate
+                                              : TableName extends "implantador_vacations" ? ImplantadorVacationUpdate
+                                              : TableName extends "commercial_priority_rules" ? CommercialPriorityRuleUpdate
+                                              : TableName extends "commercial_backlog_entries" ? CommercialBacklogEntryUpdate
+                                              : TableName extends "commercial_backlog_sync_runs" ? CommercialBacklogSyncRunUpdate
                                     : UntypedSupabaseShape;

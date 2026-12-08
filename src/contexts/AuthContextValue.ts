@@ -14,6 +14,7 @@ interface AuthContextType {
   fullName: string | null;
   role: UserRole;
   team: string | null;
+  teams: string[];
   permissions: Permission[];
   permissionsLoaded: boolean;
   loading: boolean;

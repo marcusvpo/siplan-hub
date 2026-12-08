@@ -6,6 +6,7 @@ const read = (path: string) => readFileSync(resolve(process.cwd(), path), "utf8"
 const app = read("src/App.tsx");
 const menu = read("src/constants/menuItems.ts");
 const sidebar = read("src/components/Layout/AppSidebar.tsx");
+const sidebarNav = read("src/constants/sidebarNavigation.ts");
 const permissions = read("src/constants/permissions.ts");
 const help = read("src/constants/pageHelpRegistry.ts");
 const page = read("src/pages/sd/SdClosures.tsx");
@@ -20,8 +21,9 @@ describe("integração da tela de Encerramentos do SD", () => {
     expect(app).toContain('<RequirePermission resource="sd_closures">');
     expect(menu).toContain('title: "Encerramentos"');
     expect(menu).toContain('permissionKey: "sd_closures"');
-    expect(sidebar).toContain('["sd_closures", "/sd/encerramentos"]');
-    expect(sidebar).toContain('can("sd_closures")');
+    expect(sidebar).toContain("resolveVisibleNavigation");
+    expect(sidebarNav).toContain('path: "/sd/encerramentos"');
+    expect(sidebarNav).toContain('permissionKey: "sd_closures"');
     expect(permissions).toContain('resource: "sd_closures"');
     expect(help).toContain('route: "/sd/encerramentos"');
   });

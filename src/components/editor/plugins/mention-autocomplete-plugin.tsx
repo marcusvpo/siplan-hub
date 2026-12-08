@@ -36,11 +36,12 @@ interface MenuItem {
   subtitle: string;
   route?: string;
   dotColor?: string;
+  isSystemSpecialist?: boolean;
 }
 
 export function MentionAutocompletePlugin() {
   const [editor] = useLexicalComposerContext();
-  const { project } = useEditorProjectContext();
+  const { project, analysts } = useEditorProjectContext();
   const [menu, setMenu] = useState<MentionMenuState | null>(null);
   const [selectedIndex, setSelectedIndex] = useState(0);
 
@@ -50,22 +51,27 @@ export function MentionAutocompletePlugin() {
     project?.products?.includes("Orion TN") ||
     project?.products?.includes("OrionTN");
 
+  const activeAnalysts = analysts && analysts.length > 0 ? analysts : HUB_ANALYSTS;
+
   const items = useMemo<MenuItem[]>(() => {
     if (!menu) return [];
     const q = menu.query.toLowerCase();
 
     if (menu.kind === "analyst") {
-      return HUB_ANALYSTS.filter(
-        (a) =>
-          !q ||
-          a.name.toLowerCase().includes(q) ||
-          a.role.toLowerCase().includes(q),
-      )
-        .slice(0, 8)
+      return activeAnalysts
+        .filter(
+          (a) =>
+            !q ||
+            a.name.toLowerCase().includes(q) ||
+            a.role.toLowerCase().includes(q) ||
+            (a.systems || []).some((sys) => sys.toLowerCase().includes(q)),
+        )
+        .slice(0, 10)
         .map((a) => ({
-          id: a.id,
+          id: a.userId || a.id,
           label: a.name,
           subtitle: a.role,
+          isSystemSpecialist: a.isSystemSpecialist,
         }));
     }
 
@@ -87,7 +93,7 @@ export function MentionAutocompletePlugin() {
           dotColor: STAGE_COLOR_BY_STATUS[status] || "#94A3B8",
         };
       });
-  }, [menu, isOrionTN, project]);
+  }, [menu, isOrionTN, project, activeAnalysts]);
 
   useEffect(() => {
     setSelectedIndex(0);
