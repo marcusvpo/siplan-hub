@@ -1,3 +1,4 @@
+import "@/test/mocks/operational-mapping";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 

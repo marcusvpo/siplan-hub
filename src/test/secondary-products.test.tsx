@@ -1,3 +1,4 @@
+import "@/test/mocks/operational-mapping";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
@@ -123,6 +124,10 @@ vi.mock("@/hooks/useAuth", () => ({
   useAuth: () => ({
     user: { email: "bruno@siplan.com.br", user_metadata: { full_name: "Bruno Fernandes" } },
   }),
+}));
+
+vi.mock("@/hooks/useVacations", () => ({
+  useVacations: () => ({ vacations: [] }),
 }));
 
 vi.mock("@/hooks/useTeamMembers", () => ({

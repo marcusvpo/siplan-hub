@@ -70,9 +70,9 @@ describe("responsividade das telas de Implantadores", () => {
 
   it("adapta treinamento e todo o fluxo de transição sem rolagem lateral", () => {
     expect(training).toContain('data-testid="implantadores-training-mobile-layout"');
-    expect(transition).toContain('data-testid="implantadores-transition-mobile-layout"');
-    expect(transition).toContain('data-testid="transition-tickets-mobile-list"');
-    expect(transition).toContain("grid-cols-2 gap-1 overflow-hidden");
-    expect(transition).toContain("[&_table]:table-fixed");
+    expect(transition).toContain("grid grid-cols-1 gap-4 md:grid-cols-2");
+    expect(transition).toContain("group flex min-w-0");
+    expect(transition).toContain("break-words");
+    expect(transition).toContain("w-[min(24rem,calc(100vw-1.5rem))]");
   });
 });

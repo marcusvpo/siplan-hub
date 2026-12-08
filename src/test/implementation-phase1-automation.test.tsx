@@ -1,3 +1,4 @@
+import "@/test/mocks/operational-mapping";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import type { ImplementationStageV2, ProjectV2 } from "@/types/ProjectV2";

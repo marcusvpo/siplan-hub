@@ -3269,9 +3269,9 @@
     "semantic_hash": ""
   },
   "src/test/cs-cx-engagement-permissions.test.tsx": {
-    "mtime": 1791996082.0683253,
-    "seen": 1794971252.546365,
-    "ast_hash": "27c45276e6f2fe315fea8dbf5d8d3210",
+    "mtime": 1796755070.043502,
+    "seen": 1796755173.4883864,
+    "ast_hash": "9c3765cd81858f682263d9269a146807",
     "semantic_hash": ""
   },
   "src/test/cs-cx-experience-pdf-layout.test.ts": {
@@ -4415,21 +4415,21 @@
     "semantic_hash": ""
   },
   "src/test/chamado-detail-mobile.test.tsx": {
-    "mtime": 1788357575.330517,
-    "seen": 1794971252.5462894,
-    "ast_hash": "7ab56c45db64df6ca7f7a06ba82956ca",
+    "mtime": 1796755070.0492756,
+    "seen": 1796755173.4807947,
+    "ast_hash": "a396913529cd6eebb156ed03b2083493",
     "semantic_hash": ""
   },
   "src/test/pos-panorama-mobile.test.tsx": {
-    "mtime": 1791996082.1008832,
-    "seen": 1794971252.5469403,
-    "ast_hash": "940f11039fb1fe7394064eb7ddf27a30",
+    "mtime": 1796755070.0472672,
+    "seen": 1796755173.5083299,
+    "ast_hash": "389d555ff5892c15da37a931dfe82aee",
     "semantic_hash": ""
   },
   "src/pages/DeploymentsTickets.mobile.test.tsx": {
-    "mtime": 1791996082.0074508,
-    "seen": 1794971252.5459197,
-    "ast_hash": "ddb0e181c6a52f72c63f022d901d7db5",
+    "mtime": 1796755070.0492756,
+    "seen": 1796755173.4461267,
+    "ast_hash": "b6bbc975f89e8800d2222cb736453091",
     "semantic_hash": ""
   },
   "src/components/DeploymentsTickets/TicketsAiAnalysis.mobile.test.tsx": {
@@ -4469,9 +4469,9 @@
     "semantic_hash": ""
   },
   "src/components/ProjectManagement/DeploymentDetailsDialog.mobile.test.tsx": {
-    "mtime": 1792431191.9254718,
-    "seen": 1794971252.5438137,
-    "ast_hash": "bb1deed48ca986f005d71e52d6e0e165",
+    "mtime": 1796755070.043502,
+    "seen": 1796755173.269701,
+    "ast_hash": "bec49e1190e6898d30b81d71cc37181a",
     "semantic_hash": ""
   },
   "src/pages/NextDeployments.mobile.test.tsx": {
@@ -4553,9 +4553,9 @@
     "semantic_hash": ""
   },
   "src/test/implantadores-mobile-layout.test.ts": {
-    "mtime": 1789412061.3730862,
-    "seen": 1794971252.5466702,
-    "ast_hash": "6c6251ea50cb5546debbb6a0bc6e36d5",
+    "mtime": 1796755070.0492756,
+    "seen": 1796755173.4987772,
+    "ast_hash": "bf819f10b3d5fad2422d28a2a44eabfd",
     "semantic_hash": ""
   },
   "src/test/cs-cx-mobile-layout.test.ts": {
@@ -4716,9 +4716,9 @@
     "semantic_hash": ""
   },
   "src/test/adherence-image-attachments.test.tsx": {
-    "mtime": 1789412061.3596826,
-    "seen": 1794971252.5462513,
-    "ast_hash": "d9cffb1d0597034a2205fea55f87e433",
+    "mtime": 1796755070.0492756,
+    "seen": 1796755173.477445,
+    "ast_hash": "0a69f77ba0eb690c4dcdf4b0b237176c",
     "semantic_hash": ""
   },
   "supabase/migrations/20260909120000_adherence_item_image_attachments_changelog.sql": {
@@ -5420,9 +5420,9 @@
     "semantic_hash": ""
   },
   "src/test/recharts-interactions-regression.test.tsx": {
-    "mtime": 1791996082.1038713,
-    "seen": 1794971252.5470605,
-    "ast_hash": "41bb9942a43e8573b54ede3059183354",
+    "mtime": 1796755070.043502,
+    "seen": 1796755173.5119424,
+    "ast_hash": "8c09a7be149b262bc65003b8abdb689d",
     "semantic_hash": ""
   },
   "src/utils/dtc-stage-updates.ts": {
@@ -5479,9 +5479,9 @@
     "semantic_hash": ""
   },
   "src/test/adherence-buttons-and-orion-reg.test.tsx": {
-    "mtime": 1790190069.0051215,
-    "seen": 1794971252.5462482,
-    "ast_hash": "bb62462a5a463fcd02d88baa532b717d",
+    "mtime": 1796755070.0472672,
+    "seen": 1796755173.4774404,
+    "ast_hash": "e954afc138b00042d56424f9cfbce694",
     "semantic_hash": ""
   },
   "src/test/adherence-replication-to-observations.test.ts": {
@@ -5677,15 +5677,15 @@
     "semantic_hash": ""
   },
   "src/test/calendar-confirmed-vs-planned.test.tsx": {
-    "mtime": 1792440265.1232605,
-    "seen": 1794971252.5462832,
-    "ast_hash": "f066d18feb02444668658e02c0b8cbe9",
+    "mtime": 1796755070.0472672,
+    "seen": 1796755173.4805079,
+    "ast_hash": "97b01761b92392845c77a7ed793f6cc5",
     "semantic_hash": ""
   },
   "src/test/vacation-multi-period.test.tsx": {
-    "mtime": 1792438125.0969527,
-    "seen": 1794971252.5472522,
-    "ast_hash": "c4b9f8175d32d20d8c943f83bba07897",
+    "mtime": 1796755070.043502,
+    "seen": 1796755173.5182722,
+    "ast_hash": "7d1f927a2ad8c41aeff39322b0179fcd",
     "semantic_hash": ""
   },
   "supabase/migrations/20261014140000_normalize_project_system_type_guard.sql": {
@@ -5839,9 +5839,9 @@
     "semantic_hash": ""
   },
   "src/test/secondary-products.test.tsx": {
-    "mtime": 1794318561.3190436,
-    "seen": 1794971252.5472107,
-    "ast_hash": "c5d703c8e09b221f1296458cc50b5feb",
+    "mtime": 1796755070.0492756,
+    "seen": 1796755173.516843,
+    "ast_hash": "4201a8c5e13433e8661d57e9657f9941",
     "semantic_hash": ""
   },
   "docs/automacoes/criacao_projetos_e_produtos_secundarios_0800.md": {
@@ -6277,9 +6277,9 @@
     "semantic_hash": ""
   },
   "src/test/deployment-details-dialog-dates.test.tsx": {
-    "mtime": 1793907968.6718822,
-    "seen": 1794971252.546593,
-    "ast_hash": "e34d336f27c28f4685f7377dfb15c0ab",
+    "mtime": 1796755070.043502,
+    "seen": 1796755173.4966245,
+    "ast_hash": "52804017233a2486c0916158ff4d6ca7",
     "semantic_hash": ""
   },
   "src/test/deployments-environment-list.test.tsx": {
@@ -6537,9 +6537,9 @@
     "semantic_hash": ""
   },
   "src/test/implementation-phase1-automation.test.tsx": {
-    "mtime": 1795028492.2683375,
-    "seen": 1795028856.2673743,
-    "ast_hash": "365ca0506e58f3df5fda6dc5bb49bb82",
+    "mtime": 1796755070.0492756,
+    "seen": 1796755173.4987807,
+    "ast_hash": "be56142a6fe8f88ecdb1f41a66b4dd77",
     "semantic_hash": ""
   },
   "src/test/project-audit-logs.test.tsx": {
@@ -7026,6 +7026,12 @@
     "mtime": 1796744071.0652668,
     "seen": 1796744239.7668734,
     "ast_hash": "bf9f6ae5797b7ef6aa6ee1627412f634",
+    "semantic_hash": ""
+  },
+  "src/test/mocks/operational-mapping.ts": {
+    "mtime": 1796755070.0492756,
+    "seen": 1796755173.5001252,
+    "ast_hash": "b3d8c459756f80eb0c566332fd66b53c",
     "semantic_hash": ""
   },
   "package-lock.json": {
