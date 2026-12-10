@@ -893,5 +893,40 @@ describe("project-transformers", () => {
       expect((backToDb.implementation_phase1 as any).confirmedAt).toBe(confirmedAt);
       expect((backToDb.implementation_phase2 as any).confirmedAt).toBe(confirmedAt);
     });
+
+    it("should parse DATE columns safely with parseDbDateValue and persist conversion_homologation_date from homologationFinishedAt fallback", () => {
+      const dbRow: Record<string, unknown> = {
+        id: "proj-dates-safe",
+        client_name: "Cartório Datas",
+        ticket_number: "99999",
+        system_type: "Orion PRO",
+        conversion_homologation_date: "2026-12-01",
+        conversion_sent_at: "2026-11-25",
+        conversion_finished_at: "2026-11-29",
+        environment_real_date: "2026-12-03",
+        adherence_dev_estimated_date: "2026-12-10",
+      };
+
+      const domain = transformToProjectV3(dbRow);
+      expect(domain.stages.conversion.homologationDate).toBeInstanceOf(Date);
+      expect(domain.stages.conversion.homologationDate?.getUTCDate()).toBe(1);
+      expect(domain.stages.conversion.sentAt).toBeInstanceOf(Date);
+      expect(domain.stages.conversion.finishedAt).toBeInstanceOf(Date);
+      expect(domain.stages.environment.realDate).toBeInstanceOf(Date);
+      expect(domain.stages.adherence.devEstimatedDate).toBeInstanceOf(Date);
+
+      const fallbackDate = new Date("2026-12-12T12:00:00.000Z");
+      const dbFromFallback = transformToDB({
+        stages: {
+          ...domain.stages,
+          conversion: {
+            status: "in-progress",
+            homologationDate: undefined,
+            homologationFinishedAt: fallbackDate,
+          },
+        },
+      });
+      expect(dbFromFallback.conversion_homologation_date).toBe(fallbackDate.toISOString());
+    });
   });
 });

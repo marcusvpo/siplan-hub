@@ -390,6 +390,18 @@ export function useConversionQueue(options: UseConversionQueueOptions = {}) {
 
           if (projectError) {
             console.error("Error updating project responsible on transfer:", projectError);
+          } else {
+            const today = format(new Date(), "dd/MM");
+            void syncProjectObservationsInDb({
+              projectId,
+              actorName: newUserName || "Equipe de Conversão",
+              explicitEvents: [
+                {
+                  stageKey: "conversion",
+                  text: `${today} - Conversão transferida para ${newUserName}.`,
+                },
+              ],
+            });
           }
         }
 

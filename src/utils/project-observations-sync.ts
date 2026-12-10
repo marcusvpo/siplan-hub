@@ -3,18 +3,33 @@ import type { ProjectV2 } from "@/types/ProjectV2";
 import { supabase } from "@/integrations/supabase/client";
 import { transformToProjectV3 } from "@/utils/project-transformers";
 import {
+  appendInlineSuffixNodes,
+  buildImplementationBulletNodes,
   createDefaultObservationsState,
+  extractInlineManualSuffixNodes,
+  extractStrikethroughWindows,
+  formatShortDate,
   isLexicalContentEmpty,
   isValidLexicalState,
-  LEXICAL_FORMAT_BOLD,
   LEXICAL_FORMAT_ITALIC,
   LEXICAL_FORMAT_STRIKETHROUGH,
   makeTextNode,
-  STAGE_COLOR_BY_STATUS,
   SUB_BULLET_ITALIC_COLOR,
   syncProjectStagesIntoObservations,
   type LexicalJsonNode,
 } from "@/utils/default-project-observations";
+
+const uneditedPassThroughNotesSet = new WeakSet<object>();
+
+export function markNotesAsUneditedPassThrough(notes?: ProjectV2["notes"] | null): void {
+  if (notes && typeof notes === "object") {
+    uneditedPassThroughNotesSet.add(notes);
+  }
+}
+
+export function isUneditedPassThroughNotes(notes?: ProjectV2["notes"] | null): boolean {
+  return Boolean(notes && typeof notes === "object" && uneditedPassThroughNotesSet.has(notes));
+}
 
 export type SyncStageKey =
   | "infra"
@@ -23,7 +38,8 @@ export type SyncStageKey =
   | "homologation"
   | "environment"
   | "modelosEditor"
-  | "implementation";
+  | "implementation"
+  | "implementer";
 
 export interface StageDriftItem {
   stageKey: SyncStageKey;
@@ -42,25 +58,27 @@ export interface AutoSubBulletEvent {
   text: string;
 }
 
-function walkNodeText(node: unknown): string {
+function walkNodeText(node: unknown, options?: { skipStrikethrough?: boolean }): string {
   if (!node || typeof node !== "object") return "";
   const rec = node as Record<string, unknown>;
-  if (typeof rec.text === "string") return rec.text;
+  if (typeof rec.text === "string") {
+    if (
+      options?.skipStrikethrough &&
+      typeof rec.format === "number" &&
+      (rec.format & LEXICAL_FORMAT_STRIKETHROUGH) !== 0
+    ) {
+      return "";
+    }
+    return rec.text;
+  }
   if (Array.isArray(rec.children)) {
-    return rec.children.map(walkNodeText).join("");
+    return rec.children.map((child) => walkNodeText(child, options)).join("");
   }
   return "";
 }
 
 function normalizeForCompare(text: string): string {
   return text.replace(/\s+/g, " ").trim().toLowerCase();
-}
-
-function formatShortDate(value?: Date | string | null): string | null {
-  if (!value) return null;
-  const d = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(d.getTime())) return null;
-  return format(d, "dd/MM");
 }
 
 function formatWindow(start?: Date | string | null, end?: Date | string | null): string | null {
@@ -90,6 +108,11 @@ const ANCHOR_DEFS: Array<{
     label: "Implantação & Agenda",
     regex: /^(implanta[cç][aã]o|status\s*\/\s*janela)\s*:/i,
   },
+  {
+    stageKey: "implementer",
+    label: "Implantador",
+    regex: /^implantador(\(es\)|es)?\s*:/i,
+  },
 ];
 
 function extractAnchorLinesFromLexical(content: string | null | undefined): Map<SyncStageKey, string> {
@@ -116,7 +139,11 @@ function extractAnchorLinesFromLexical(content: string | null | undefined): Map<
         const text = walkNodeText(node).trim();
         for (const def of ANCHOR_DEFS) {
           if (def.regex.test(text) && !map.has(def.stageKey)) {
-            map.set(def.stageKey, text);
+            const extracted =
+              def.stageKey === "implementation"
+                ? walkNodeText(node, { skipStrikethrough: true }).trim()
+                : text;
+            map.set(def.stageKey, extracted);
           }
         }
       } else if (Array.isArray(node.children)) {
@@ -176,10 +203,10 @@ export function computeObservationsDrift(
     const normExp = normalizeForCompare(expAfterColon);
 
     if (normCurr !== normExp) {
-      // Evita falso positivo quando o texto atual já contém o núcleo esperado
-      // (ex.: usuário adicionou detalhes extras na mesma linha sem mudar o status)
-      const expCore = normExp.split("(")[0].trim();
-      if (expCore.length >= 4 && normCurr.includes(expCore)) {
+      // Evita falso positivo apenas quando o texto atual já começa com o bloco esperado
+      // (preservando texto extra digitado manualmente após o bloco esperado, mas detectando
+      // qualquer divergência de data, parênteses, nomenclatura ou responsável).
+      if (normExp.length > 0 && normCurr.startsWith(normExp)) {
         continue;
       }
 
@@ -320,7 +347,8 @@ export function appendStageSubBulletToLexical(
 }
 
 /**
- * Atualiza a linha "Status / Janela:" preservando a data anterior com tachado
+ * Atualiza a linha "Implantação:" preservando a data anterior com tachado,
+ * janelas tachadas pré-existentes, resumo da Fase 2 e eventual sufixo manual inline
  * quando houver reagendamento da Fase 1.
  */
 function applyRescheduledPhase1Window(
@@ -338,32 +366,28 @@ function applyRescheduledPhase1Window(
 
   if (!isValidLexicalState(content)) return content;
   const parsed = JSON.parse(content) as { root: { children: LexicalJsonNode[] } };
-
-  const statusText = nextP1.isConfirmed ? "Confirmada" : "Prevista";
-  const statusColor = nextP1.isConfirmed
-    ? STAGE_COLOR_BY_STATUS.done
-    : STAGE_COLOR_BY_STATUS["in-progress"];
-  const confirmedAt = formatShortDate(nextP1.confirmedAt);
-
-  const newNodes: LexicalJsonNode[] = [
-    makeTextNode("Implantação:", { format: LEXICAL_FORMAT_BOLD }),
-    makeTextNode(" "),
-    makeTextNode(statusText, { color: statusColor }),
-    makeTextNode(" - "),
-    makeTextNode(prevWin, { format: LEXICAL_FORMAT_STRIKETHROUGH }),
-    makeTextNode(" "),
-    makeTextNode(nextWin, { format: LEXICAL_FORMAT_BOLD }),
-    makeTextNode(
-      nextP1.isConfirmed && confirmedAt ? ` (confirmada em ${confirmedAt}) ` : " ",
-    ),
-  ];
+  const nextExpectedImplText = buildImplementationBulletNodes(nextProject)
+    .statusWindow.map((n) => walkNodeText(n))
+    .join("")
+    .trim();
 
   const visit = (nodes: LexicalJsonNode[]): LexicalJsonNode[] =>
     nodes.map((n) => {
       if (n.type === "listitem" && Array.isArray(n.children)) {
         const text = walkNodeText(n).trim();
         if (/^(implanta[cç][aã]o|status\s*\/\s*janela)\s*:/i.test(text)) {
-          return { ...n, children: newNodes };
+          const currentChildren = n.children as LexicalJsonNode[];
+          const existingStrikes = extractStrikethroughWindows(currentChildren);
+          const suffixNodes = extractInlineManualSuffixNodes(
+            currentChildren,
+            "implementation",
+            nextExpectedImplText,
+          );
+          const rebuilt = buildImplementationBulletNodes(nextProject, {
+            previousWindowStrikethrough: [...existingStrikes, prevWin],
+          }).statusWindow;
+          const finalNodes = appendInlineSuffixNodes(rebuilt, suffixNodes);
+          return { ...n, children: finalNodes };
         }
       }
       if (Array.isArray(n.children)) {
@@ -473,9 +497,29 @@ export function detectAutoSubBulletEvents(
   return events;
 }
 
+function detectChangedStageKeys(
+  previousProject: Partial<ProjectV2>,
+  nextProject: Partial<ProjectV2>,
+): SyncStageKey[] {
+  const prevAnchors = extractAnchorLinesFromLexical(createDefaultObservationsState(previousProject));
+  const nextAnchors = extractAnchorLinesFromLexical(createDefaultObservationsState(nextProject));
+  const changed: SyncStageKey[] = [];
+
+  for (const def of ANCHOR_DEFS) {
+    const prevLine = normalizeForCompare(prevAnchors.get(def.stageKey) || "");
+    const nextLine = normalizeForCompare(nextAnchors.get(def.stageKey) || "");
+    if (prevLine !== nextLine) {
+      changed.push(def.stageKey);
+    }
+  }
+
+  return changed;
+}
+
 /**
  * Executa a sincronização automática completa das Observações Gerais de um projeto:
- * - Atualiza linhas-âncora das etapas preservando anotações manuais;
+ * - Atualiza apenas linhas-âncora das etapas alteradas/desatualizadas preservando anotações manuais,
+ *   sufixos inline, notas em etapas `todo` e data anterior tachada da Fase 1;
  * - Preserva data anterior tachada em caso de reagendamento da Fase 1;
  * - Anexa sub-bullets datados para eventos relevantes das etapas.
  */
@@ -496,10 +540,29 @@ export function buildSyncedNotesForProjectUpdate(params: {
   }
 
   const currentContent = nextProject.notes?.blocks?.[0]?.content || "";
-  const { content: syncedBase } = syncProjectStagesIntoObservations(
-    currentContent,
-    nextProject,
-  );
+  let syncedBase = currentContent;
+
+  if (isLexicalContentEmpty(currentContent)) {
+    syncedBase = syncProjectStagesIntoObservations(currentContent, nextProject).content;
+  } else {
+    const drift = computeObservationsDrift(currentContent, nextProject);
+    const driftedKeys = drift.driftedStages.map((d) => d.stageKey);
+
+    if (previousProject) {
+      const changedKeys = detectChangedStageKeys(previousProject, nextProject);
+      const onlyStageKeys = Array.from(new Set([...changedKeys, ...driftedKeys]));
+      if (onlyStageKeys.length > 0) {
+        syncedBase = syncProjectStagesIntoObservations(currentContent, nextProject, {
+          onlyStageKeys,
+          previousProject,
+        }).content;
+      }
+    } else if (driftedKeys.length > 0) {
+      syncedBase = syncProjectStagesIntoObservations(currentContent, nextProject, {
+        onlyStageKeys: driftedKeys,
+      }).content;
+    }
+  }
 
   let nextContent = applyRescheduledPhase1Window(
     syncedBase,
@@ -546,30 +609,56 @@ export async function syncProjectObservationsInDb(params: {
   actorName: string;
   explicitEvents?: AutoSubBulletEvent[];
 }): Promise<void> {
+  const maxAttempts = 2;
   try {
-    const { data: row, error } = await supabase
-      .from("projects")
-      .select("*")
-      .eq("id", params.projectId)
-      .maybeSingle();
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      const { data: row, error } = await supabase
+        .from("projects")
+        .select("*")
+        .eq("id", params.projectId)
+        .maybeSingle();
 
-    if (error || !row) return;
+      if (error || !row) return;
 
-    const project = transformToProjectV3(row as Record<string, unknown>);
-    const nextNotes = buildSyncedNotesForProjectUpdate({
-      nextProject: project,
-      actorName: params.actorName,
-      explicitEvents: params.explicitEvents,
-    });
+      const project = transformToProjectV3(row as Record<string, unknown>);
+      const nextNotes = buildSyncedNotesForProjectUpdate({
+        nextProject: project,
+        actorName: params.actorName,
+        explicitEvents: params.explicitEvents,
+      });
 
-    if (!nextNotes) return;
+      if (!nextNotes) return;
 
-    await supabase
-      .from("projects")
-      .update({
-        notes: nextNotes as unknown as Record<string, unknown>,
-      })
-      .eq("id", params.projectId);
+      const nextUpdatedAt = new Date().toISOString();
+      const expectedUpdatedAt = (row as Record<string, unknown>).updated_at;
+
+      if (typeof expectedUpdatedAt === "string" && expectedUpdatedAt.trim()) {
+        const { data: updatedRows, error: updateError } = await supabase
+          .from("projects")
+          .update({
+            notes: nextNotes as unknown as Record<string, unknown>,
+            updated_at: nextUpdatedAt,
+          })
+          .eq("id", params.projectId)
+          .eq("updated_at", expectedUpdatedAt)
+          .select("id");
+
+        if (updateError) return;
+        if (Array.isArray(updatedRows) && updatedRows.length > 0) {
+          return;
+        }
+        continue;
+      }
+
+      await supabase
+        .from("projects")
+        .update({
+          notes: nextNotes as unknown as Record<string, unknown>,
+          updated_at: nextUpdatedAt,
+        })
+        .eq("id", params.projectId);
+      return;
+    }
   } catch (err) {
     console.warn("[syncProjectObservationsInDb] Falha silenciosa ao espelhar observações:", err);
   }

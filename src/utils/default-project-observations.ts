@@ -172,9 +172,22 @@ function wrapRoot(children: LexicalJsonNode[]): string {
   });
 }
 
-function formatShortDate(value?: Date | string | null): string | null {
+export function formatShortDate(value?: Date | string | null): string | null {
   if (!value) return null;
-  const d = value instanceof Date ? value : new Date(value);
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (!trimmed) return null;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+      const [year, month, day] = trimmed.split("-").map(Number);
+      const localDate = new Date(year, month - 1, day, 12, 0, 0);
+      if (Number.isNaN(localDate.getTime())) return null;
+      return format(localDate, "dd/MM");
+    }
+    const d = new Date(trimmed);
+    if (Number.isNaN(d.getTime())) return null;
+    return format(d, "dd/MM");
+  }
+  const d = value;
   if (Number.isNaN(d.getTime())) return null;
   return format(d, "dd/MM");
 }
@@ -248,8 +261,8 @@ function buildInfraInlineNodes(project?: Partial<ProjectV2> | null): {
   const status = infra.status || "todo";
   const color = STAGE_COLOR_BY_STATUS[status];
   const resp = infra.responsible?.trim() || project?.responsibleInfra?.trim();
-  const dispatchDate = formatShortDate(
-    infra.infraDispatchedAt || project?.infraDispatchedAt || project?.createdAt,
+  const sentDate = formatShortDate(
+    infra.startDate || infra.infraDispatchedAt || project?.infraDispatchedAt || project?.createdAt,
   );
   const doneDate = formatShortDate(infra.endDate);
 
@@ -282,13 +295,13 @@ function buildInfraInlineNodes(project?: Partial<ProjectV2> | null): {
     if (resp) {
       nodes.push(
         makeTextNode(
-          ` com ${resp}${dispatchDate ? ` (disparado em ${dispatchDate})` : ""} `,
+          ` com ${resp}${sentDate ? ` (enviado em ${sentDate})` : ""} `,
         ),
       );
     } else {
       nodes.push(
         makeTextNode(
-          ` (Passado ao Alex Silva e Bruno Fernandes${dispatchDate ? ` em ${dispatchDate}` : ""}) `,
+          ` (Passado ao Alex Silva e Bruno Fernandes${sentDate ? ` em ${sentDate}` : ""}) `,
         ),
       );
     }
@@ -299,7 +312,11 @@ function buildInfraInlineNodes(project?: Partial<ProjectV2> | null): {
   const reason = infra.blockingReason
     ? BLOCKING_REASON_LABELS[infra.blockingReason] || infra.blockingReason
     : null;
-  const detailParts = [resp ? `com ${resp}` : null, reason].filter(Boolean);
+  const detailParts = [
+    resp ? `com ${resp}` : null,
+    sentDate ? `enviado em ${sentDate}` : null,
+    reason,
+  ].filter(Boolean);
   nodes.push(
     makeTextNode(detailParts.length ? ` (${detailParts.join(" - ")}) ` : " "),
   );
@@ -322,7 +339,7 @@ function buildAdherenceInlineNodes(project?: Partial<ProjectV2> | null): {
   const dispatchDate = formatShortDate(
     adherence.adherenceDispatchedAt || project?.adherenceDispatchedAt || project?.createdAt,
   );
-  const doneDate = formatShortDate(adherence.endDate);
+  const scheduledDate = formatShortDate(adherence.endDate);
 
   const nodes: LexicalJsonNode[] = [labelNode, makeTextNode(" ")];
 
@@ -334,8 +351,12 @@ function buildAdherenceInlineNodes(project?: Partial<ProjectV2> | null): {
   nodes.push(makeTextNode(statusLabel(status, "adherence"), { color }));
 
   if (status === "done") {
-    const extras = [resp ? `por ${resp}` : null, doneDate ? `em ${doneDate}` : null].filter(Boolean);
+    const extras = [resp ? `por ${resp}` : null, scheduledDate ? `em ${scheduledDate}` : null].filter(Boolean);
     nodes.push(makeTextNode(extras.length ? ` ${extras.join(" ")} ` : " "));
+    if (adherence.hasProductGap) {
+      const gapTag = adherence.devTicket ? `Gap de produto (${adherence.devTicket})` : "Gap de produto";
+      nodes.push(makeTextNode(`• ${gapTag} `, { color: "#F97316" }));
+    }
     return { checked: true, nodes };
   }
 
@@ -343,9 +364,11 @@ function buildAdherenceInlineNodes(project?: Partial<ProjectV2> | null): {
     if (resp) {
       nodes.push(
         makeTextNode(
-          ` com ${resp}${dispatchDate ? ` (disparado em ${dispatchDate})` : ""} `,
+          ` com ${resp}${scheduledDate ? ` (agendado para ${scheduledDate})` : ""} `,
         ),
       );
+    } else if (scheduledDate) {
+      nodes.push(makeTextNode(` (agendado para ${scheduledDate}) `));
     } else {
       const team = getDefaultAdherenceTeam(project?.systemType);
       nodes.push(
@@ -354,10 +377,9 @@ function buildAdherenceInlineNodes(project?: Partial<ProjectV2> | null): {
         ),
       );
     }
-  } else if (resp) {
-    nodes.push(makeTextNode(` com ${resp} `));
   } else {
-    nodes.push(makeTextNode(" "));
+    const tail = `${resp ? ` com ${resp}` : ""}${scheduledDate ? ` (agendado para ${scheduledDate})` : ""}`;
+    nodes.push(makeTextNode(`${tail} `));
   }
 
   if (adherence.hasProductGap) {
@@ -390,10 +412,10 @@ function buildConversionInlineNodes(project?: Partial<ProjectV2> | null): {
   const status = conversion.status || "todo";
   const color = STAGE_COLOR_BY_STATUS[status];
   const resp = conversion.responsible?.trim() || project?.responsibleConversion?.trim();
-  const dispatchDate = formatShortDate(
-    conversion.conversionDispatchedAt || project?.conversionDispatchedAt || conversion.sentAt,
+  const sentDate = formatShortDate(
+    conversion.startDate || conversion.sentAt || conversion.conversionDispatchedAt || project?.conversionDispatchedAt,
   );
-  const doneDate = formatShortDate(conversion.finishedAt || conversion.endDate);
+  const doneDate = formatShortDate(conversion.endDate || conversion.finishedAt);
   const legacy = project?.legacySystem?.trim();
 
   const nodes: LexicalJsonNode[] = [convLabel, makeTextNode(" ")];
@@ -406,11 +428,11 @@ function buildConversionInlineNodes(project?: Partial<ProjectV2> | null): {
       const extras = [resp ? `por ${resp}` : null, doneDate ? `em ${doneDate}` : null].filter(Boolean);
       nodes.push(makeTextNode(extras.length ? ` ${extras.join(" ")} ` : " "));
     } else if (resp) {
-      const meta = [dispatchDate ? `disparado em ${dispatchDate}` : null, legacy ? `Legado: ${legacy}` : null].filter(Boolean);
+      const meta = [sentDate ? `enviado em ${sentDate}` : null, legacy ? `Legado: ${legacy}` : null].filter(Boolean);
       nodes.push(makeTextNode(` com ${resp}${meta.length ? ` (${meta.join(" • ")})` : ""} `));
     } else {
       const meta = [
-        `Passado à Conversão (Ademar, Luciane e Hugo)${dispatchDate ? ` em ${dispatchDate}` : ""}`,
+        `Passado à Conversão (Ademar, Luciane e Hugo)${sentDate ? ` em ${sentDate}` : ""}`,
         legacy ? `Legado: ${legacy}` : null,
       ].filter(Boolean);
       nodes.push(makeTextNode(` (${meta.join(" • ")}) `));
@@ -420,10 +442,13 @@ function buildConversionInlineNodes(project?: Partial<ProjectV2> | null): {
   // Sub-item Homologação
   const homStatus = conversion.homologationStatus;
   const homDone = Boolean(conversion.homologationComplete || homStatus === "Adequado");
+  const homDate = formatShortDate(conversion.homologationDate || conversion.homologationFinishedAt);
+  const explicitHomResp = conversion.homologationResponsible?.trim() || "";
   const homResp =
-    conversion.homologationResponsible?.trim() ||
-    getDefaultHomologationResponsible(project?.systemType);
-  const homDate = formatShortDate(conversion.homologationFinishedAt || conversion.homologationDate);
+    explicitHomResp ||
+    (homDone || homStatus || homDate
+      ? getDefaultHomologationResponsible(project?.systemType)
+      : null);
 
   const homologationNodes: LexicalJsonNode[] = [homLabel, makeTextNode(" ")];
   if (homDone) {
@@ -432,14 +457,16 @@ function buildConversionInlineNodes(project?: Partial<ProjectV2> | null): {
     homologationNodes.push(makeTextNode(extras.length ? ` ${extras.join(" ")} ` : " "));
   } else if (homStatus === "Inadequado") {
     homologationNodes.push(makeTextNode("Inadequada - em ajuste", { color: "#F97316" }));
-    homologationNodes.push(makeTextNode(homResp ? ` (${homResp}) ` : " "));
+    const tail = `${homResp ? ` com ${homResp}` : ""}${homDate ? ` (agendado para ${homDate})` : ""}`;
+    homologationNodes.push(makeTextNode(`${tail} `));
   } else if (homStatus === "Aguardando Adequação" || homStatus === "Parcialmente Adequado") {
     homologationNodes.push(makeTextNode(homStatus, { color: "#F59E0B" }));
-    homologationNodes.push(makeTextNode(homResp ? ` (${homResp}) ` : " "));
-  } else if (homDate || homResp) {
+    const tail = `${homResp ? ` com ${homResp}` : ""}${homDate ? ` (agendado para ${homDate})` : ""}`;
+    homologationNodes.push(makeTextNode(`${tail} `));
+  } else if (homDate || explicitHomResp) {
     homologationNodes.push(makeTextNode("Agendada", { color: "#3B82F6" }));
-    const extras = [homResp ? `com ${homResp}` : null, homDate ? `para ${homDate}` : null].filter(Boolean);
-    homologationNodes.push(makeTextNode(` (${extras.join(" ")}) `));
+    const tail = `${homResp ? ` com ${homResp}` : ""}${homDate ? ` para ${homDate}` : ""}`;
+    homologationNodes.push(makeTextNode(`${tail} `));
   } else if (status === "in-progress") {
     homologationNodes.push(makeTextNode("Aguardando liberação da base ", { color: "#F59E0B" }));
   } else {
@@ -467,10 +494,10 @@ function buildEnvironmentInlineNodes(project?: Partial<ProjectV2> | null): {
   const status = env.status || "todo";
   const color = STAGE_COLOR_BY_STATUS[status];
   const resp = env.responsible?.trim() || project?.responsibleEnvironment?.trim();
-  const dispatchDate = formatShortDate(
-    env.environmentDispatchedAt || project?.environmentDispatchedAt,
+  const sentDate = formatShortDate(
+    env.startDate || env.environmentDispatchedAt || project?.environmentDispatchedAt,
   );
-  const doneDate = formatShortDate(env.realDate || env.endDate);
+  const doneDate = formatShortDate(env.endDate || env.realDate);
 
   const needsOrionAdmin = (project?.secondaryProductsNames || []).some((name) =>
     /livro caixa|lcw|sga|on hand/i.test(name),
@@ -490,13 +517,13 @@ function buildEnvironmentInlineNodes(project?: Partial<ProjectV2> | null): {
   } else if (resp) {
     nodes.push(
       makeTextNode(
-        ` com ${resp}${dispatchDate ? ` (disparado em ${dispatchDate})` : ""} `,
+        ` com ${resp}${sentDate ? ` (enviado em ${sentDate})` : ""} `,
       ),
     );
   } else {
     nodes.push(
       makeTextNode(
-        ` (Passado ao Alex Silva e Bruno Fernandes${dispatchDate ? ` em ${dispatchDate}` : ""}) `,
+        ` (Passado ao Alex Silva e Bruno Fernandes${sentDate ? ` em ${sentDate}` : ""}) `,
       ),
     );
   }
@@ -523,6 +550,8 @@ function buildModelosInlineNodes(project?: Partial<ProjectV2> | null): {
   const status = modelos?.status || "todo";
   const color = STAGE_COLOR_BY_STATUS[status];
   const resp = modelos?.responsible?.trim();
+  const startDate = formatShortDate(modelos?.startDate);
+  const endDate = formatShortDate(modelos?.endDate);
   const totalSent = modelos?.sentFiles?.length || 0;
   const totalDone = modelos?.sentFiles?.filter((f) => f.isDone).length || 0;
 
@@ -535,15 +564,27 @@ function buildModelosInlineNodes(project?: Partial<ProjectV2> | null): {
   }
 
   nodes.push(makeTextNode(statusLabel(status, "modelos"), { color }));
-  const extras = [
-    resp ? `com ${resp}` : "Erik Marques / Bruno Fernandes",
-    totalSent > 0 ? `${totalDone}/${totalSent} minutas` : null,
-  ].filter(Boolean);
+  const extras =
+    status === "done"
+      ? [
+          resp ? `com ${resp}` : "Erik Marques / Bruno Fernandes",
+          endDate ? `em ${endDate}` : null,
+          totalSent > 0 ? `${totalDone}/${totalSent} minutas` : null,
+        ].filter(Boolean)
+      : [
+          resp ? `com ${resp}` : "Erik Marques / Bruno Fernandes",
+          startDate ? `início em ${startDate}` : null,
+          endDate ? `término em ${endDate}` : null,
+          totalSent > 0 ? `${totalDone}/${totalSent} minutas` : null,
+        ].filter(Boolean);
   nodes.push(makeTextNode(` (${extras.join(" • ")}) `));
   return { checked: status === "done", nodes };
 }
 
-function buildImplementationBulletNodes(project?: Partial<ProjectV2> | null): {
+export function buildImplementationBulletNodes(
+  project?: Partial<ProjectV2> | null,
+  options?: { previousWindowStrikethrough?: string[] },
+): {
   statusWindow: LexicalJsonNode[];
   implantadores: LexicalJsonNode[];
   particularidades: LexicalJsonNode[];
@@ -552,7 +593,29 @@ function buildImplementationBulletNodes(project?: Partial<ProjectV2> | null): {
   const phase1 = impl?.phase1;
   const p1Start = formatShortDate(phase1?.startDate);
   const p1End = formatShortDate(phase1?.endDate);
+  const p1Window = p1Start && p1End ? `${p1Start} a ${p1End}` : (p1Start || p1End || null);
   const confirmedAt = formatShortDate(phase1?.confirmedAt);
+  const strikeWindows = Array.from(
+    new Set(
+      (options?.previousWindowStrikethrough || [])
+        .map((w) => w.trim())
+        .filter((w) => Boolean(w) && w !== p1Window),
+    ),
+  );
+
+  const appendWindowNodes = (target: LexicalJsonNode[]) => {
+    if (!p1Window) return;
+    if (strikeWindows.length > 0) {
+      target.push(makeTextNode(" - "));
+      for (const prevWin of strikeWindows) {
+        target.push(makeTextNode(prevWin, { format: LEXICAL_FORMAT_STRIKETHROUGH }));
+        target.push(makeTextNode(" "));
+      }
+      target.push(makeTextNode(p1Window, { format: LEXICAL_FORMAT_BOLD }));
+    } else {
+      target.push(makeTextNode(` - ${p1Window}`));
+    }
+  };
 
   // 1. Implantação
   const statusWindow: LexicalJsonNode[] = [
@@ -562,22 +625,43 @@ function buildImplementationBulletNodes(project?: Partial<ProjectV2> | null): {
 
   if (impl?.status === "done" || phase1?.status === "done") {
     statusWindow.push(makeTextNode("Concluída", { color: "#10B981" }));
-    if (p1Start && p1End) statusWindow.push(makeTextNode(` - ${p1Start} a ${p1End} `));
-    else statusWindow.push(makeTextNode(" "));
+    appendWindowNodes(statusWindow);
+    statusWindow.push(makeTextNode(" "));
   } else if (impl?.status === "in-progress" || phase1?.status === "in-progress") {
     statusWindow.push(makeTextNode("Em andamento", { color: "#3B82F6" }));
-    if (p1Start && p1End) statusWindow.push(makeTextNode(` - ${p1Start} a ${p1End} `));
-    else statusWindow.push(makeTextNode(" "));
+    appendWindowNodes(statusWindow);
+    statusWindow.push(makeTextNode(" "));
   } else if (phase1?.isConfirmed) {
     statusWindow.push(makeTextNode("Confirmada", { color: "#10B981" }));
-    const windowText = p1Start && p1End ? ` - ${p1Start} a ${p1End}` : "";
+    appendWindowNodes(statusWindow);
     const confText = confirmedAt ? ` (confirmada em ${confirmedAt})` : "";
-    statusWindow.push(makeTextNode(`${windowText}${confText} `));
-  } else if (p1Start && p1End) {
+    statusWindow.push(makeTextNode(`${confText} `));
+  } else if (p1Window) {
     statusWindow.push(makeTextNode("Prevista", { color: "#3B82F6" }));
-    statusWindow.push(makeTextNode(` - ${p1Start} a ${p1End} `));
+    appendWindowNodes(statusWindow);
+    statusWindow.push(makeTextNode(" "));
   } else {
     statusWindow.push(makeTextNode("Prevista - "));
+  }
+
+  const phase2 = impl?.phase2;
+  const p2Start = formatShortDate(phase2?.startDate);
+  const p2End = formatShortDate(phase2?.endDate);
+  const p2Window = p2Start && p2End ? `${p2Start} a ${p2End}` : (p2Start || p2End || null);
+  const hasPhase2 = Boolean(
+    phase2 && (p2Window || (phase2.status && phase2.status !== "todo") || phase2.isConfirmed),
+  );
+  if (hasPhase2 && phase2) {
+    const p2Status =
+      phase2.status === "done"
+        ? "Concluída"
+        : phase2.status === "in-progress"
+          ? "Em andamento"
+          : phase2.isConfirmed
+            ? "Confirmada"
+            : "Prevista";
+    const p2Summary = p2Window ? `${p2Status} (${p2Window})` : p2Status;
+    statusWindow.push(makeTextNode(`• Fase 2: ${p2Summary} `));
   }
 
   // 2. Implantador
@@ -811,20 +895,315 @@ export function prependDefaultObservationsToLexical(
   return wrapRoot([...defaultState.root.children, dividerHeading, ...existingChildren]);
 }
 
+export type ObservationStageAnchorKey =
+  | "infra"
+  | "adherence"
+  | "conversion"
+  | "homologation"
+  | "environment"
+  | "modelosEditor"
+  | "implementation"
+  | "implementer";
+
 interface AnchorUpdate {
+  stageKey: ObservationStageAnchorKey;
   prefix: RegExp;
   nodes: LexicalJsonNode[];
   checked?: boolean;
 }
 
+export function extractStrikethroughWindows(nodes: LexicalJsonNode[]): string[] {
+  const result: string[] = [];
+  const walk = (list: LexicalJsonNode[]) => {
+    for (const node of list) {
+      if (
+        typeof node.text === "string" &&
+        typeof node.format === "number" &&
+        (node.format & LEXICAL_FORMAT_STRIKETHROUGH) !== 0
+      ) {
+        const trimmed = node.text.trim();
+        if (trimmed) result.push(trimmed);
+      }
+      if (Array.isArray(node.children)) {
+        walk(node.children as LexicalJsonNode[]);
+      }
+    }
+  };
+  walk(nodes);
+  return result;
+}
+
+function normalizeInlineText(text: string): string {
+  return text.replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+function getInlineNodeText(node: LexicalJsonNode, skipStrikethrough: boolean): string {
+  if (node.type === "mention" && typeof node.label === "string") {
+    return `${node.mentionKind === "analyst" ? "@" : "#"}${node.label}`;
+  }
+  if (typeof node.text === "string") {
+    if (
+      skipStrikethrough &&
+      typeof node.format === "number" &&
+      (node.format & LEXICAL_FORMAT_STRIKETHROUGH) !== 0
+    ) {
+      return "";
+    }
+    return node.text;
+  }
+  if (Array.isArray(node.children)) {
+    return (node.children as LexicalJsonNode[])
+      .map((child) => getInlineNodeText(child, skipStrikethrough))
+      .join("");
+  }
+  return "";
+}
+
+const SYSTEM_TAG_REGEX = /^\s*•\s*(Gap de produto|Orion Admin|Com pendências|Fase 2:)/i;
+const VALID_SUFFIX_BEFORE_REGEX = /(?:\)|(?:em|para)\s+\d{2}\/\d{2}|\d{2}\/\d{2}\s+a\s+\d{2}\/\d{2})$/i;
+const MANUAL_SEPARATOR_START_REGEX = /^\s+[-—]\s+/;
+
+function hasUnbalancedClosingParen(text: string): boolean {
+  let depth = 0;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === "(") {
+      depth += 1;
+    } else if (ch === ")") {
+      if (depth === 0) return true;
+      depth -= 1;
+    }
+  }
+  return false;
+}
+
+/**
+ * Extrai nós de sufixo manual inline digitados após o bloco gerado da linha-âncora.
+ * Quando `previousExpectedText` é informado, compara o texto atual contra o texto esperado anterior;
+ * sem `previousExpectedText` (ou linha legada), usa detecção conservadora com rastreamento de
+ * profundidade de parênteses (`parenDepth === 0`) para nunca capturar texto interno de `(...)`.
+ */
+export function extractInlineManualSuffixNodes(
+  currentNodes: LexicalJsonNode[],
+  stageKey: ObservationStageAnchorKey,
+  previousExpectedText?: string | null,
+): LexicalJsonNode[] {
+  const skipStrike = stageKey === "implementation";
+
+  if (previousExpectedText) {
+    const prevNorm = normalizeInlineText(previousExpectedText);
+    const currFullText = currentNodes
+      .map((n) => getInlineNodeText(n, skipStrike))
+      .join("");
+    const currNorm = normalizeInlineText(currFullText);
+
+    if (prevNorm && currNorm === prevNorm) {
+      return [];
+    }
+
+    if (prevNorm && currNorm.startsWith(prevNorm) && currNorm.length > prevNorm.length) {
+      // Consome caracteres correspondentes a prevNorm nó a nó
+      let normIdx = 0;
+      let prevWasSpace = true;
+      const suffixNodes: LexicalJsonNode[] = [];
+      let finishedPrefix = false;
+
+      for (const node of currentNodes) {
+        if (finishedPrefix) {
+          suffixNodes.push(node);
+          continue;
+        }
+
+        const nodeText = getInlineNodeText(node, skipStrike);
+        if (!nodeText) continue;
+
+        let cutIndex = nodeText.length;
+        for (let i = 0; i < nodeText.length; i++) {
+          const ch = nodeText[i];
+          const isSpace = /\s/.test(ch);
+          if (isSpace) {
+            if (prevWasSpace) continue;
+            prevWasSpace = true;
+            if (prevNorm[normIdx] === " ") {
+              normIdx += 1;
+            }
+          } else {
+            prevWasSpace = false;
+            if (ch.toLowerCase() === prevNorm[normIdx]) {
+              normIdx += 1;
+            }
+          }
+
+          if (normIdx >= prevNorm.length) {
+            cutIndex = i + 1;
+            finishedPrefix = true;
+            break;
+          }
+        }
+
+        if (finishedPrefix && cutIndex < nodeText.length && typeof node.text === "string") {
+          const remainder = nodeText.slice(cutIndex);
+          if (remainder.trim() && !SYSTEM_TAG_REGEX.test(remainder)) {
+            suffixNodes.push({ ...node, text: remainder });
+          }
+        }
+      }
+
+      const suffixText = suffixNodes.map((n) => getInlineNodeText(n, false)).join("").trim();
+      if (suffixText && !SYSTEM_TAG_REGEX.test(suffixText)) {
+        return suffixNodes;
+      }
+      return [];
+    }
+  }
+
+  // Fallback conservador com rastreamento de profundidade de parênteses (parenDepth === 0)
+  let parenDepth = 0;
+  let accumulatedText = "";
+
+  for (let i = 0; i < currentNodes.length; i++) {
+    const node = currentNodes[i];
+    if (
+      skipStrike &&
+      typeof node.text === "string" &&
+      typeof node.format === "number" &&
+      (node.format & LEXICAL_FORMAT_STRIKETHROUGH) !== 0
+    ) {
+      continue;
+    }
+
+    if (typeof node.text === "string") {
+      const text = node.text;
+      for (let j = 0; j < text.length; j++) {
+        const ch = text[j];
+        if (ch === "(") {
+          parenDepth += 1;
+          continue;
+        }
+        if (ch === ")") {
+          parenDepth = Math.max(0, parenDepth - 1);
+          continue;
+        }
+
+        if (parenDepth === 0 && /\s/.test(ch)) {
+          const sliceFromHere = text.slice(j);
+          const sepMatch = sliceFromHere.match(MANUAL_SEPARATOR_START_REGEX);
+          if (sepMatch) {
+            const beforeText = (accumulatedText + text.slice(0, j)).trimEnd();
+            if (VALID_SUFFIX_BEFORE_REGEX.test(beforeText)) {
+              const trailing = currentNodes.slice(i + 1);
+              const fullCandidate =
+                sliceFromHere + trailing.map((n) => getInlineNodeText(n, false)).join("");
+              const afterSeparator = fullCandidate.slice(sepMatch[0].length).trim();
+
+              if (
+                afterSeparator.length > 0 &&
+                !SYSTEM_TAG_REGEX.test(fullCandidate) &&
+                !SYSTEM_TAG_REGEX.test(afterSeparator) &&
+                !hasUnbalancedClosingParen(fullCandidate)
+              ) {
+                return [{ ...node, text: sliceFromHere }, ...trailing];
+              }
+            }
+          }
+        }
+      }
+      accumulatedText += text;
+    } else {
+      const nonText = getInlineNodeText(node, skipStrike);
+      for (let k = 0; k < nonText.length; k++) {
+        if (nonText[k] === "(") parenDepth += 1;
+        else if (nonText[k] === ")") parenDepth = Math.max(0, parenDepth - 1);
+      }
+      accumulatedText += nonText;
+    }
+  }
+
+  return [];
+}
+
+export function appendInlineSuffixNodes(
+  baseNodes: LexicalJsonNode[],
+  suffixNodes: LexicalJsonNode[],
+): LexicalJsonNode[] {
+  if (suffixNodes.length === 0) return baseNodes;
+  const baseText = normalizeInlineText(baseNodes.map((n) => getInlineNodeText(n, false)).join(""));
+  const suffixText = normalizeInlineText(
+    suffixNodes.map((n) => getInlineNodeText(n, false)).join(""),
+  );
+  if (!suffixText || baseText.endsWith(suffixText)) return baseNodes;
+
+  const clonedBase = [...baseNodes];
+  const clonedSuffix = [...suffixNodes];
+
+  const lastBase = clonedBase[clonedBase.length - 1];
+  const firstSuffix = clonedSuffix[0];
+  if (
+    lastBase &&
+    typeof lastBase.text === "string" &&
+    lastBase.text.endsWith(" ") &&
+    firstSuffix &&
+    typeof firstSuffix.text === "string" &&
+    firstSuffix.text.startsWith(" ")
+  ) {
+    clonedSuffix[0] = { ...firstSuffix, text: firstSuffix.text.replace(/^\s+/, "") };
+  } else if (
+    lastBase &&
+    typeof lastBase.text === "string" &&
+    !lastBase.text.endsWith(" ") &&
+    firstSuffix &&
+    typeof firstSuffix.text === "string" &&
+    !firstSuffix.text.startsWith(" ")
+  ) {
+    clonedBase.push(makeTextNode(" "));
+  }
+
+  return [...clonedBase, ...clonedSuffix];
+}
+
+function buildExpectedAnchorTextMap(
+  project?: Partial<ProjectV2> | null,
+): Map<ObservationStageAnchorKey, string> {
+  const map = new Map<ObservationStageAnchorKey, string>();
+  if (!project) return map;
+
+  const infra = buildInfraInlineNodes(project);
+  const adherence = buildAdherenceInlineNodes(project);
+  const conversion = buildConversionInlineNodes(project);
+  const env = buildEnvironmentInlineNodes(project);
+  const isOrionTN = isProjectOrionTN(project);
+  const modelos =
+    isOrionTN || project?.systemType === "Modelos TN"
+      ? buildModelosInlineNodes(project)
+      : null;
+  const impl = buildImplementationBulletNodes(project);
+
+  const pairs: Array<[ObservationStageAnchorKey, LexicalJsonNode[]]> = [
+    ["infra", infra.nodes],
+    ["adherence", adherence.nodes],
+    ["conversion", conversion.nodes],
+    ["homologation", conversion.homologationNodes],
+    ["environment", env.nodes],
+    ...(modelos ? ([["modelosEditor", modelos.nodes]] as Array<[ObservationStageAnchorKey, LexicalJsonNode[]]>) : []),
+    ["implementation", impl.statusWindow],
+    ["implementer", impl.implantadores],
+  ];
+
+  for (const [key, nodes] of pairs) {
+    map.set(key, nodes.map((n) => getInlineNodeText(n, false)).join("").trim());
+  }
+  return map;
+}
+
 /**
  * Sincroniza de forma NÃO-DESTRUTIVA as linhas-âncora das etapas no Lexical existente
  * com o estado atual do `project`, preservando intactos sub-bullets em itálico,
- * cobranças datadas e quaisquer anotações manuais abaixo de cada etapa.
+ * cobranças datadas, sufixos manuais inline, janelas tachadas da Fase 1 e quaisquer anotações manuais.
  */
 export function syncProjectStagesIntoObservations(
   existingContent: string | null | undefined,
   project: Partial<ProjectV2>,
+  options?: { onlyStageKeys?: string[]; previousProject?: Partial<ProjectV2> },
 ): { content: string; updatedCount: number } {
   if (isLexicalContentEmpty(existingContent)) {
     return { content: createDefaultObservationsState(project), updatedCount: 1 };
@@ -847,30 +1226,52 @@ export function syncProjectStagesIntoObservations(
     };
   }
 
+  const allowedKeys =
+    options?.onlyStageKeys !== undefined ? new Set(options.onlyStageKeys) : null;
+  if (allowedKeys && allowedKeys.size === 0) {
+    return { content: existingContent as string, updatedCount: 0 };
+  }
+
+  const prevExpectedMap = options?.previousProject
+    ? buildExpectedAnchorTextMap(options.previousProject)
+    : null;
+
   const infra = buildInfraInlineNodes(project);
   const adherence = buildAdherenceInlineNodes(project);
   const conversion = buildConversionInlineNodes(project);
   const env = buildEnvironmentInlineNodes(project);
   const isOrionTN = isProjectOrionTN(project);
-  const modelos = isOrionTN ? buildModelosInlineNodes(project) : null;
+  const modelos =
+    isOrionTN || project?.systemType === "Modelos TN"
+      ? buildModelosInlineNodes(project)
+      : null;
   const impl = buildImplementationBulletNodes(project);
 
-  const anchors: AnchorUpdate[] = [
-    { prefix: /^an[aá]lise de infra\s*:/i, nodes: infra.nodes, checked: infra.checked },
-    { prefix: /^an[aá]lise de ader[eê]ncia\s*:/i, nodes: adherence.nodes, checked: adherence.checked },
-    { prefix: /^convers[aã]o\s*:/i, nodes: conversion.nodes, checked: conversion.checked },
+  const allAnchors: AnchorUpdate[] = [
+    { stageKey: "infra", prefix: /^an[aá]lise de infra\s*:/i, nodes: infra.nodes, checked: infra.checked },
+    { stageKey: "adherence", prefix: /^an[aá]lise de ader[eê]ncia\s*:/i, nodes: adherence.nodes, checked: adherence.checked },
+    { stageKey: "conversion", prefix: /^convers[aã]o\s*:/i, nodes: conversion.nodes, checked: conversion.checked },
     {
+      stageKey: "homologation",
       prefix: /^homologa[cç][aã]o\s*:/i,
       nodes: conversion.homologationNodes,
       checked: conversion.homologationChecked,
     },
-    { prefix: /^config\.?\s*ambiente\s*:/i, nodes: env.nodes, checked: env.checked },
+    { stageKey: "environment", prefix: /^config\.?\s*ambiente\s*:/i, nodes: env.nodes, checked: env.checked },
     ...(modelos
-      ? [{ prefix: /^modelos editor(\s*\(orion tn\))?\s*:/i, nodes: modelos.nodes, checked: modelos.checked }]
+      ? [{ stageKey: "modelosEditor" as const, prefix: /^modelos editor(\s*\(orion tn\))?\s*:/i, nodes: modelos.nodes, checked: modelos.checked }]
       : []),
-    { prefix: /^(implanta[cç][aã]o|status\s*\/\s*janela)\s*:/i, nodes: impl.statusWindow },
-    { prefix: /^implantador(\(es\)|es)?\s*:/i, nodes: impl.implantadores },
+    { stageKey: "implementation", prefix: /^(implanta[cç][aã]o|status\s*\/\s*janela)\s*:/i, nodes: impl.statusWindow },
+    { stageKey: "implementer", prefix: /^implantador(\(es\)|es)?\s*:/i, nodes: impl.implantadores },
   ];
+
+  const anchors = allowedKeys
+    ? allAnchors.filter((a) => allowedKeys.has(a.stageKey))
+    : allAnchors;
+
+  if (anchors.length === 0) {
+    return { content: existingContent as string, updatedCount: 0 };
+  }
 
   let updatedCount = 0;
 
@@ -901,9 +1302,30 @@ export function syncProjectStagesIntoObservations(
         const match = anchors.find((a) => a.prefix.test(lineText));
         if (match) {
           updatedCount += 1;
+          const currentChildren = child.children as LexicalJsonNode[];
+          let nextNodes = match.nodes;
+
+          if (match.stageKey === "implementation") {
+            const existingStrikethroughWindows = extractStrikethroughWindows(currentChildren);
+            if (existingStrikethroughWindows.length > 0) {
+              nextNodes = buildImplementationBulletNodes(project, {
+                previousWindowStrikethrough: existingStrikethroughWindows,
+              }).statusWindow;
+            }
+          }
+
+          const manualSuffixNodes = extractInlineManualSuffixNodes(
+            currentChildren,
+            match.stageKey,
+            prevExpectedMap?.get(match.stageKey),
+          );
+          if (manualSuffixNodes.length > 0) {
+            nextNodes = appendInlineSuffixNodes(nextNodes, manualSuffixNodes);
+          }
+
           const nextItem: LexicalJsonNode = {
             ...child,
-            children: match.nodes,
+            children: nextNodes,
           };
           if (typeof child.checked === "boolean" && typeof match.checked === "boolean") {
             nextItem.checked = match.checked;

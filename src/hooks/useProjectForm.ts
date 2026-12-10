@@ -1,7 +1,8 @@
 import { ImplementationStageV2, ProjectV2 } from "@/types/ProjectV2";
-import { useCallback } from "react";
+import { useCallback, useRef } from "react";
 import { useAutoSave } from "@/hooks/useAutoSave";
 import { syncPostStageFromImplementation } from "@/utils/implementation-phase1";
+import { markNotesAsUneditedPassThrough } from "@/utils/project-observations-sync";
 
 interface UseProjectFormReturn {
   data: ProjectV2;
@@ -18,15 +19,23 @@ export function useProjectForm(
   initialProject: ProjectV2,
   onUpdate: (project: ProjectV2) => void
 ): UseProjectFormReturn {
+  const lastLocallyEditedNotesRef = useRef<ProjectV2["notes"] | null>(null);
+
   const { data, updateData, saveState, hasUnsavedChanges } = useAutoSave(
     initialProject,
     async (newData) => {
+      if (newData.notes && newData.notes !== lastLocallyEditedNotesRef.current) {
+        markNotesAsUneditedPassThrough(newData.notes);
+      }
       onUpdate(newData);
       await new Promise(resolve => setTimeout(resolve, 500));
     }
   );
 
   const updateField = useCallback(<K extends keyof ProjectV2>(field: K, value: ProjectV2[K]) => {
+    if (field === "notes") {
+      lastLocallyEditedNotesRef.current = (value as ProjectV2["notes"]) ?? null;
+    }
     updateData({
       ...data,
       [field]: value

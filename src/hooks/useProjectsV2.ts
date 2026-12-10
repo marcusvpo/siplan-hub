@@ -3,7 +3,10 @@ import { supabase } from "@/integrations/supabase/client";
 import type { TablesInsert } from "@/integrations/supabase/types";
 import { ProjectV2, ProjectUpdate } from "@/types/ProjectV2";
 import { createDefaultObservationsState, isLexicalContentEmpty } from "@/utils/default-project-observations";
-import { buildSyncedNotesForProjectUpdate } from "@/utils/project-observations-sync";
+import {
+  buildSyncedNotesForProjectUpdate,
+  isUneditedPassThroughNotes,
+} from "@/utils/project-observations-sync";
 import { useTimeline } from "./useTimeline";
 import {
   transformToProjectV3,
@@ -110,6 +113,67 @@ export const useProjectsV2 = () => {
   const { data: projects, isLoading } = projectsQuery;
 
   const updateProject = useMutation({
+    onMutate: async ({
+      projectId,
+      updates,
+    }: {
+      projectId: string;
+      updates: ProjectUpdate;
+    }) => {
+      await queryClient.cancelQueries({ queryKey: ["projectDetails", projectId] });
+      const previousDetails = queryClient.getQueryData<ProjectV2>(["projectDetails", projectId]);
+
+      if (previousDetails) {
+        const prevNotesContent = previousDetails.notes?.blocks?.[0]?.content ?? "";
+        const incomingNotesContent = updates.notes?.blocks?.[0]?.content;
+        const isPassThroughNotes = isUneditedPassThroughNotes(updates.notes);
+        const notesManuallyEdited =
+          updates.notes !== undefined &&
+          !isPassThroughNotes &&
+          incomingNotesContent !== undefined &&
+          incomingNotesContent !== prevNotesContent;
+        const hasSyncableChanges = Boolean(
+          updates.stages !== undefined ||
+            updates.legacySystem !== undefined ||
+            updates.soldHours !== undefined ||
+            updates.secondaryProductsNames !== undefined ||
+            updates.systemType !== undefined,
+        );
+
+        const optimisticMerged = mergeProjectForAudit(
+          previousDetails,
+          updates,
+          updates.globalStatus || previousDetails.globalStatus,
+        );
+
+        if (isPassThroughNotes || (hasSyncableChanges && !notesManuallyEdited)) {
+          const previewWithBaseNotes = {
+            ...optimisticMerged,
+            notes: previousDetails.notes,
+          };
+          const syncedNotes = hasSyncableChanges
+            ? buildSyncedNotesForProjectUpdate({
+                previousProject: previousDetails,
+                nextProject: previewWithBaseNotes,
+                actorName: getCurrentUserName(),
+              })
+            : null;
+          optimisticMerged.notes = syncedNotes ?? previousDetails.notes;
+        }
+
+        queryClient.setQueryData<ProjectV2>(["projectDetails", projectId], optimisticMerged);
+      }
+
+      return { previousDetails, projectId };
+    },
+    onError: (_error, _variables, context) => {
+      if (context?.previousDetails) {
+        queryClient.setQueryData<ProjectV2>(
+          ["projectDetails", context.projectId],
+          context.previousDetails,
+        );
+      }
+    },
     mutationFn: async ({
       projectId,
       updates,
@@ -166,22 +230,50 @@ export const useProjectsV2 = () => {
         lastUpdatedBy: actorName,
       };
 
-      // Espelhamento automático das Etapas (Infra, Aderência, Conversão, Ambiente e Fase 1)
-      // para Observações Gerais quando o update altera `stages` sem edição manual simultânea de `notes`.
-      if (currentProject && updates.stages && updates.notes === undefined) {
-        const previewMerged = mergeProjectForAudit(
-          currentProject,
-          updates,
-          updates.globalStatus || currentProject.globalStatus,
-        );
-        const syncedNotes = buildSyncedNotesForProjectUpdate({
-          previousProject: currentProject,
-          nextProject: previewMerged,
-          actorName,
-        });
+      // Espelhamento automático das Etapas (Infra, Aderência, Conversão, Homologação, Ambiente,
+      // Modelos Editor e Fase 1/2) para Observações Gerais quando o update altera campos sincronizáveis
+      // sem edição manual real em `notes` (ou quando `notes` veio como pass-through não editado).
+      const currentNotesContent = currentProject?.notes?.blocks?.[0]?.content ?? "";
+      const incomingNotesContent = updates.notes?.blocks?.[0]?.content;
+      const isPassThroughNotes = isUneditedPassThroughNotes(updates.notes);
+      const notesManuallyEdited =
+        updates.notes !== undefined &&
+        !isPassThroughNotes &&
+        incomingNotesContent !== undefined &&
+        incomingNotesContent !== currentNotesContent;
+      const hasSyncableChanges = Boolean(
+        updates.stages !== undefined ||
+          updates.legacySystem !== undefined ||
+          updates.soldHours !== undefined ||
+          updates.secondaryProductsNames !== undefined ||
+          updates.systemType !== undefined,
+      );
+
+      if (currentProject && (isPassThroughNotes || (hasSyncableChanges && !notesManuallyEdited))) {
+        const previewMerged = {
+          ...mergeProjectForAudit(
+            currentProject,
+            updates,
+            updates.globalStatus || currentProject.globalStatus,
+          ),
+          notes: currentProject.notes,
+        };
+        const syncedNotes = hasSyncableChanges
+          ? buildSyncedNotesForProjectUpdate({
+              previousProject: currentProject,
+              nextProject: previewMerged,
+              actorName,
+            })
+          : null;
         if (syncedNotes) {
           updatesWithUser.notes = syncedNotes;
+        } else if (isPassThroughNotes) {
+          delete updatesWithUser.notes;
+        } else if (updates.notes !== undefined) {
+          updatesWithUser.notes = currentProject.notes;
         }
+      } else if (!currentProject && isPassThroughNotes) {
+        delete updatesWithUser.notes;
       }
 
       const dbUpdates = transformToDB(updatesWithUser, currentProject);

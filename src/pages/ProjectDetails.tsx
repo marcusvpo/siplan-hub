@@ -106,8 +106,7 @@ export default function ProjectDetails() {
   }
 
   const handleUpdate = (updatedProject: ProjectV2) => {
-    // Invalidate and refetch or set local data
-    queryClient.setQueryData(["projectDetails", id], updatedProject);
+    // Deixa useProjectsV2.onMutate atualizar ["projectDetails", id] preservando notes sincronizadas / não-editadas
     updateProject.mutate({
       projectId: updatedProject.id,
       updates: updatedProject

@@ -283,9 +283,9 @@ export function ConversionStageForm({
           Agendado Para (Homolog.)
         </Label>
         <SafeDateInput
-          value={stage.homologationFinishedAt}
-          onDateChange={(homologationFinishedAt) =>
-            onUpdate({ homologationFinishedAt })
+          value={stage.homologationDate ?? stage.homologationFinishedAt}
+          onDateChange={(date) =>
+            onUpdate({ homologationDate: date, homologationFinishedAt: date })
           }
           className="h-9 border border-input bg-background text-foreground hover:bg-neutral-50/50 dark:hover:bg-neutral-900/50 focus-visible:ring-1 focus-visible:ring-ring font-medium text-xs"
         />

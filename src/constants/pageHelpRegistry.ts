@@ -762,6 +762,7 @@ export const pageHelpData: PageHelpInfo[] = [
       "Barra de pesquisa rápida com busca por serventia e CNS",
       "Modal de detalhes com tag interativa do Farol no cabeçalho que abre o popup dedicado 'Prioridade Comercial & Provocações' (motivos qualitativos, divergências, Acordo Comercial com RBAC e atalho para /commercial/priorizacao), preservando a timeline e Observações Gerais visíveis no topo da aba Informações Gerais",
       "Criação e sincronização automática de cartório, usuário padronizado e conteúdos no Siplan Skills com 1 clique",
+      "Sincronização automática em tempo real das etapas (Infra, Aderência, Conversão, Homologação, Ambiente, Modelos Editor e Implantação) com as Observações Gerais preservando anotações manuais",
       "Recurso de Autosave automático com salvamento contínuo em segundo plano",
     ],
     steps: [
