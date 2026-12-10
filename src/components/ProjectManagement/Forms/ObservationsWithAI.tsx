@@ -20,7 +20,6 @@ import {
   Wand2,
   Loader2,
   Sparkles,
-  RefreshCw,
   LayoutTemplate,
   History,
   X,
@@ -94,8 +93,6 @@ interface ObservationsWithAIProps {
   lastEditedAt?: Date | string | null;
   /** Callback para inserir modelo padrão ("prepend" preserva texto abaixo; "replace" substitui). */
   onInsertDefaultTemplate?: (mode: "prepend" | "replace") => void;
-  /** Callback para sincronizar status/responsáveis das etapas de forma não-destrutiva. */
-  onSyncStages?: () => void;
   /** Key externa para forçar remount do Lexical quando o conteúdo muda fora do editor. */
   externalRefreshKey?: number;
   /** Contexto do projeto para menções inteligentes (@analista e #etapa). */
@@ -144,7 +141,6 @@ export function ObservationsWithAI({
   lastEditedBy,
   lastEditedAt,
   onInsertDefaultTemplate,
-  onSyncStages,
   externalRefreshKey = 0,
   project,
   onNavigateToStage,
@@ -292,23 +288,7 @@ export function ObservationsWithAI({
           </div>
         )}
         {canEdit && (
-          <div className="flex flex-wrap items-center gap-1">
-            {onSyncStages && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  onSyncStages();
-                  setEditorKey((k) => k + 1);
-                }}
-                title="Atualiza status, responsáveis e datas das etapas preservando seus sub-bullets manuais"
-                className="h-7 gap-1 px-2 text-xs text-blue-600 hover:bg-blue-50 hover:text-blue-700 dark:text-blue-400 dark:hover:bg-blue-950/30"
-              >
-                <RefreshCw className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Sincronizar etapas</span>
-              </Button>
-            )}
+          <div className="flex max-w-full flex-wrap items-center gap-1">
             {onInsertDefaultTemplate && (
               <Button
                 type="button"

@@ -22,6 +22,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { toast } from "sonner";
+import { syncProjectObservationsInDb } from "@/utils/project-observations-sync";
 
 import {
   Dialog,
@@ -470,6 +471,11 @@ export function NewAgendaEntryDialog({
 
               toast.success("Etapa 4 (Preparação de Ambiente) e central Kanban sincronizadas!");
             }
+
+            await syncProjectObservationsInDb({
+              projectId: matchedProjectId,
+              actorName: selectedUserName || "Agenda dos Analistas",
+            });
 
             queryClient.invalidateQueries({ queryKey: ["projectsList"] });
             queryClient.invalidateQueries({ queryKey: ["projectsV3_with_dates"] });

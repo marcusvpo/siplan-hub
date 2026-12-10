@@ -208,6 +208,7 @@ export function transformToProjectV3(row: Record<string, unknown>): ProjectV2 {
       },
       adherence: {
         ...createStage<AdherenceStageV2>('adherence'),
+        devEstimatedDate: parseDbDateValue(row.adherence_dev_estimated_date),
         adherenceDispatchedAt: (row as any).adherence_dispatched_at
           ? new Date((row as any).adherence_dispatched_at as string)
           : undefined,
@@ -216,6 +217,7 @@ export function transformToProjectV3(row: Record<string, unknown>): ProjectV2 {
       },
       environment: {
         ...createStage<EnvironmentStageV2>('environment'),
+        realDate: parseDbDateValue(row.environment_real_date),
         environmentDispatchedAt: (row as any).environment_dispatched_at
           ? new Date((row as any).environment_dispatched_at as string)
           : undefined,
@@ -256,6 +258,9 @@ export function transformToProjectV3(row: Record<string, unknown>): ProjectV2 {
       },
       conversion: {
         ...createStage<ConversionStageV2>('conversion'),
+        homologationDate: parseDbDateValue(row.conversion_homologation_date),
+        sentAt: parseDbDateValue(row.conversion_sent_at),
+        finishedAt: parseDbDateValue(row.conversion_finished_at),
         conversionDispatchedAt: (row as any).conversion_dispatched_at
           ? new Date((row as any).conversion_dispatched_at as string)
           : undefined,
@@ -483,7 +488,7 @@ function mapConversionStage(conversion: ConversionStageV2 | undefined, oldConver
     conversion_complexity: conversion.complexity,
     conversion_data_volume_gb: conversion.dataVolumeGb ?? null,
     conversion_tool_used: conversion.toolUsed,
-    conversion_homologation_date: formatDateForDB(conversion.homologationDate),
+    conversion_homologation_date: formatDateForDB(conversion.homologationDate ?? conversion.homologationFinishedAt),
     conversion_deviations: conversion.deviations,
     conversion_homologation_status: conversion.homologationStatus,
     conversion_homologation_responsible: conversion.homologationResponsible,

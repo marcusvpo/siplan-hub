@@ -120,7 +120,6 @@ export function GeneralInfoTab({
   const notesContent = data.notes?.blocks?.[0]?.content || "";
 
   const [editorRefreshKey, setEditorRefreshKey] = useState(0);
-  const [driftDismissed, setDriftDismissed] = useState(false);
   const [concurrencyConflict, setConcurrencyConflict] = useState<{
     editedBy: string;
     editedAt: string;
@@ -128,10 +127,126 @@ export function GeneralInfoTab({
     pendingContent: string;
   } | null>(null);
 
-  const observationsDrift = useMemo(
-    () => computeObservationsDrift(notesContent, data),
-    [notesContent, data],
-  );
+  const stagesSyncSignature = useMemo(() => {
+    const d = (value?: Date | string | null): string => {
+      if (!value) return "";
+      if (value instanceof Date) return Number.isNaN(value.getTime()) ? "" : value.toISOString();
+      return String(value);
+    };
+    const infra = data.stages?.infra;
+    const adherence = data.stages?.adherence;
+    const conversion = data.stages?.conversion;
+    const env = data.stages?.environment;
+    const modelos = data.stages?.modelosEditor;
+    const impl = data.stages?.implementation;
+
+    return JSON.stringify({
+      id: data.id,
+      globalStatus: data.globalStatus,
+      systemType: data.systemType,
+      products: data.products || [],
+      legacySystem: data.legacySystem || "",
+      soldHours: data.soldHours ?? null,
+      secondaryProductsNames: data.secondaryProductsNames || [],
+      createdAt: d(data.createdAt),
+      responsibleInfra: data.responsibleInfra || "",
+      responsibleAdherence: data.responsibleAdherence || "",
+      responsibleConversion: data.responsibleConversion || "",
+      responsibleEnvironment: data.responsibleEnvironment || "",
+      responsibleImplementation: data.responsibleImplementation || "",
+      infraDispatchedAt: d(data.infraDispatchedAt),
+      adherenceDispatchedAt: d(data.adherenceDispatchedAt),
+      conversionDispatchedAt: d(data.conversionDispatchedAt),
+      environmentDispatchedAt: d(data.environmentDispatchedAt),
+      infra: infra
+        ? {
+            status: infra.status,
+            responsible: infra.responsible || "",
+            startDate: d(infra.startDate),
+            endDate: d(infra.endDate),
+            infraDispatchedAt: d(infra.infraDispatchedAt),
+            serverStatus: infra.serverStatus || "",
+            workstationsStatus: infra.workstationsStatus || "",
+            blockingReason: infra.blockingReason || "",
+          }
+        : null,
+      adherence: adherence
+        ? {
+            status: adherence.status,
+            responsible: adherence.responsible || "",
+            startDate: d(adherence.startDate),
+            endDate: d(adherence.endDate),
+            adherenceDispatchedAt: d(adherence.adherenceDispatchedAt),
+            hasProductGap: Boolean(adherence.hasProductGap),
+            devTicket: adherence.devTicket || "",
+          }
+        : null,
+      conversion: conversion
+        ? {
+            status: conversion.status,
+            responsible: conversion.responsible || "",
+            startDate: d(conversion.startDate),
+            endDate: d(conversion.endDate),
+            sentAt: d(conversion.sentAt),
+            finishedAt: d(conversion.finishedAt),
+            conversionDispatchedAt: d(conversion.conversionDispatchedAt),
+            homologationStatus: conversion.homologationStatus || "",
+            homologationComplete: Boolean(conversion.homologationComplete),
+            homologationResponsible: conversion.homologationResponsible || "",
+            homologationDate: d(conversion.homologationDate),
+            homologationFinishedAt: d(conversion.homologationFinishedAt),
+          }
+        : null,
+      environment: env
+        ? {
+            status: env.status,
+            responsible: env.responsible || "",
+            startDate: d(env.startDate),
+            endDate: d(env.endDate),
+            realDate: d(env.realDate),
+            environmentDispatchedAt: d(env.environmentDispatchedAt),
+            orionAdminConfigured: Boolean(env.orionAdminConfigured),
+            hasPendings: Boolean(env.hasPendings),
+          }
+        : null,
+      modelos: modelos
+        ? {
+            status: modelos.status,
+            responsible: modelos.responsible || "",
+            startDate: d(modelos.startDate),
+            endDate: d(modelos.endDate),
+            sentCount: modelos.sentFiles?.length || 0,
+            doneCount: modelos.sentFiles?.filter((f) => f.isDone).length || 0,
+          }
+        : null,
+      implementation: impl
+        ? {
+            status: impl.status,
+            phase1: impl.phase1
+              ? {
+                  status: impl.phase1.status,
+                  isConfirmed: Boolean(impl.phase1.isConfirmed),
+                  startDate: d(impl.phase1.startDate),
+                  endDate: d(impl.phase1.endDate),
+                  confirmedAt: d(impl.phase1.confirmedAt),
+                  responsible: impl.phase1.responsible || "",
+                  additionalResponsibles: (impl.phase1.additionalResponsibles || []).map(
+                    (r) => r?.responsible || "",
+                  ),
+                }
+              : null,
+            phase2: impl.phase2
+              ? {
+                  status: impl.phase2.status,
+                  isConfirmed: Boolean(impl.phase2.isConfirmed),
+                  startDate: d(impl.phase2.startDate),
+                  endDate: d(impl.phase2.endDate),
+                }
+              : null,
+          }
+        : null,
+    });
+  }, [data]);
 
   const handleNavigateToMentionStage = (stageId: string, route?: string) => {
     if (route) {
@@ -142,6 +257,8 @@ export function GeneralInfoTab({
   };
 
   const initializedProjectRef = useRef<string | null>(null);
+  const lastSyncedSignatureRef = useRef<string | null>(null);
+  const lastLocalEditorContentRef = useRef<string>(notesContent);
   const loadedNotesAtRef = useRef<number>(
     project.notes?.lastEditedAt ? new Date(project.notes.lastEditedAt).getTime() : 0,
   );
@@ -154,14 +271,23 @@ export function GeneralInfoTab({
       ? new Date(project.notes.lastEditedAt).getTime()
       : 0;
     const initialRaw = project.notes?.blocks?.[0]?.content || "";
+    lastLocalEditorContentRef.current = initialRaw;
+    lastSyncedSignatureRef.current = null;
     const initialMentions = extractAnalystMentionsFromLexical(initialRaw);
     notifiedMentionsRef.current = new Set(
       initialMentions.map((m) => (m.mentionId || normalizeOperationalText(m.label)).toLowerCase())
     );
     setConcurrencyConflict(null);
-    setDriftDismissed(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [project.id]);
+
+  // Reflete imediatamente no Lexical atualizações externas de notes (já filtradas por hasLocalChanges no useAutoSave)
+  useEffect(() => {
+    if (notesContent !== lastLocalEditorContentRef.current) {
+      lastLocalEditorContentRef.current = notesContent;
+      setEditorRefreshKey((k) => k + 1);
+    }
+  }, [notesContent]);
 
   // Dispara notificação in-app no sino para novos colaboradores mencionados via @analista
   useEffect(() => {
@@ -213,7 +339,11 @@ export function GeneralInfoTab({
     })();
   }, [saveState.status, notesContent, data.id, data.clientName, data.systemType, operationalCollaborators, user?.id, currentUserName]);
 
-  const applyNotesUpdate = (content: string, forceTimestamp?: Date) => {
+  const applyNotesUpdate = (
+    content: string,
+    forceTimestamp?: Date,
+    authorOverride?: string,
+  ) => {
     const now = forceTimestamp || new Date();
     const blocks: ContentBlock[] = [
       {
@@ -229,11 +359,12 @@ export function GeneralInfoTab({
       id: data.notes?.id || crypto.randomUUID(),
       projectId: data.id,
       blocks,
-      lastEditedBy: currentUserName,
+      lastEditedBy: authorOverride || currentUserName,
       lastEditedAt: now,
     };
 
     loadedNotesAtRef.current = now.getTime();
+    lastLocalEditorContentRef.current = content;
     updateField("notes", newNotes);
   };
 
@@ -248,13 +379,57 @@ export function GeneralInfoTab({
     initializedProjectRef.current = data.id;
     if (isLexicalContentEmpty(notesContent)) {
       const initialContent = createDefaultObservationsState(data);
+      lastSyncedSignatureRef.current = stagesSyncSignature;
       applyNotesUpdate(initialContent);
       setEditorRefreshKey((k) => k + 1);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data.id, data.globalStatus, canEditProjects]);
 
+  // Auto-sincroniza automaticamente linhas-âncora das etapas ao abrir o projeto ou quando
+  // algum campo sincronizável mudar, preservando intactos sub-bullets e anotações manuais.
+  useEffect(() => {
+    if (!canEditProjects) return;
+    const isActiveOrPaused =
+      data.globalStatus === "in-progress" || data.globalStatus === "blocked";
+    if (!isActiveOrPaused) return;
+    if (concurrencyConflict) return;
+    if (isLexicalContentEmpty(notesContent)) return;
+    if (lastSyncedSignatureRef.current === stagesSyncSignature) return;
+
+    lastSyncedSignatureRef.current = stagesSyncSignature;
+
+    const drift = computeObservationsDrift(notesContent, data);
+    if (!drift.hasDrift) return;
+
+    const { content: syncedContent } = syncProjectStagesIntoObservations(notesContent, data, {
+      onlyStageKeys: drift.driftedStages.map((d) => d.stageKey),
+    });
+
+    if (syncedContent !== notesContent) {
+      applyNotesUpdate(syncedContent, undefined, "Sincronização Automática");
+      setEditorRefreshKey((k) => k + 1);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stagesSyncSignature, canEditProjects, concurrencyConflict]);
+
+  // Em modo somente leitura (!canEditProjects), exibe as linhas-âncora sincronizadas sem persistir.
+  const displayedNotesContent = useMemo(() => {
+    if (canEditProjects) return notesContent;
+    const isActiveOrPaused =
+      data.globalStatus === "in-progress" || data.globalStatus === "blocked";
+    if (!isActiveOrPaused || isLexicalContentEmpty(notesContent)) {
+      return notesContent;
+    }
+    const drift = computeObservationsDrift(notesContent, data);
+    if (!drift.hasDrift) return notesContent;
+    return syncProjectStagesIntoObservations(notesContent, data, {
+      onlyStageKeys: drift.driftedStages.map((d) => d.stageKey),
+    }).content;
+  }, [canEditProjects, notesContent, data]);
+
   const updateEditorContent = (content: string) => {
+    lastLocalEditorContentRef.current = content;
     // Se já há um conflito aberto, apenas mantém o rascunho pendente até o usuário decidir
     if (concurrencyConflict) {
       setConcurrencyConflict((prev) =>
@@ -321,6 +496,7 @@ export function GeneralInfoTab({
     loadedNotesAtRef.current = remote.lastEditedAt
       ? new Date(remote.lastEditedAt).getTime()
       : Date.now();
+    lastLocalEditorContentRef.current = remote.blocks?.[0]?.content || "";
     updateField("notes", remote);
     setConcurrencyConflict(null);
     setEditorRefreshKey((k) => k + 1);
@@ -346,17 +522,6 @@ export function GeneralInfoTab({
       mode === "prepend"
         ? "Modelo padrão inserido no topo preservando o texto anterior."
         : "Modelo padrão aplicado em Observações Gerais.",
-    );
-  };
-
-  const handleSyncStages = () => {
-    const { content, updatedCount } = syncProjectStagesIntoObservations(notesContent, data);
-    applyNotesUpdate(content);
-    setEditorRefreshKey((k) => k + 1);
-    toast.success(
-      updatedCount > 0
-        ? `Sincronização concluída (${updatedCount} ${updatedCount === 1 ? "linha atualizada" : "linhas atualizadas"}) preservando suas anotações.`
-        : "Observações Gerais sincronizadas com as etapas do projeto.",
     );
   };
 
@@ -550,50 +715,8 @@ export function GeneralInfoTab({
         }}
       />
 
-      {/* 3. Observações Gerais (Rich Editor + Semáforo + Sincronização com Etapas + IA) */}
+      {/* 3. Observações Gerais (Rich Editor + Semáforo + Sincronização Automática com Etapas + IA) */}
       <div className="space-y-3 pt-2">
-        {/* Banner Inteligente: Detecção Automática de Desatualização das Etapas */}
-        {canEditProjects && observationsDrift.hasDrift && !driftDismissed && (
-          <div className="flex flex-col gap-2 rounded-lg border border-blue-500/35 bg-blue-500/10 p-3 text-xs text-blue-900 dark:text-blue-200 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-start gap-2">
-              <RefreshCw className="mt-0.5 h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" />
-              <span>
-                <strong>
-                  {observationsDrift.driftedStages.length}{" "}
-                  {observationsDrift.driftedStages.length === 1
-                    ? "etapa foi atualizada"
-                    : "etapas foram atualizadas"}
-                </strong>{" "}
-                desde a última edição (
-                {observationsDrift.driftedStages.map((d) => d.label).join(", ")}). Deseja
-                sincronizar as linhas preservando suas anotações manuais?
-              </span>
-            </div>
-            <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-              <Button
-                type="button"
-                size="sm"
-                onClick={() => {
-                  handleSyncStages();
-                  setDriftDismissed(true);
-                }}
-                className="h-7 bg-blue-600 text-xs text-white hover:bg-blue-700"
-              >
-                Atualizar linhas
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                onClick={() => setDriftDismissed(true)}
-                className="h-7 text-xs"
-              >
-                Ignorar
-              </Button>
-            </div>
-          </div>
-        )}
-
         {concurrencyConflict && (
           <div className="flex flex-col gap-2 rounded-lg border border-amber-500/45 bg-amber-500/10 p-3 text-xs text-amber-900 dark:text-amber-200 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-start gap-2">
@@ -630,7 +753,7 @@ export function GeneralInfoTab({
         <ObservationsWithAI
           title="Observações Gerais"
           placeholder="Digite suas observações gerais aqui..."
-          observations={notesContent}
+          observations={displayedNotesContent}
           onChange={updateEditorContent}
           canEdit={canEditProjects}
           projectId={data.id}
@@ -640,7 +763,6 @@ export function GeneralInfoTab({
           lastEditedBy={data.notes?.lastEditedBy}
           lastEditedAt={data.notes?.lastEditedAt}
           onInsertDefaultTemplate={handleInsertDefaultTemplate}
-          onSyncStages={handleSyncStages}
           externalRefreshKey={editorRefreshKey}
           project={data}
           onNavigateToStage={handleNavigateToMentionStage}
