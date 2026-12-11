@@ -1,10 +1,16 @@
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { EllevoTicketLink } from "@/components/EllevoTicketLink";
-import { useConversionIssues, ConversionIssue } from "@/hooks/useConversionIssues";
+import {
+  useConversionIssues,
+  ISSUE_KIND_LABELS,
+  type ConversionIssue,
+} from "@/hooks/useConversionIssues";
 import { supabase } from "@/integrations/supabase/client";
-import { useProjectsV2 } from "@/hooks/useProjectsV2";
 import { useTeamAreas } from "@/hooks/useTeamAreas";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { usePermissions } from "@/hooks/usePermissions";
+import type { ConversionIssueKind } from "@/types/conversion";
+import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -26,594 +32,859 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { 
-  AlertCircle, 
-  Search, 
-  Plus, 
-  User, 
-  Calendar, 
-  CheckCircle, 
-  MoreVertical, 
+import {
+  AlertCircle,
+  Search,
+  Plus,
+  User,
+  Calendar,
+  CheckCircle,
+  MoreVertical,
   UserCheck,
-  Tag,
-  MessageSquare
+  ExternalLink,
+  Pencil,
+  RotateCcw,
+  Trash2,
+  Loader2,
 } from "lucide-react";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { cn } from "@/lib/utils";
-import { motion, AnimatePresence } from "framer-motion";
+import { toast } from "sonner";
 
 interface ConversionIssuesTabProps {
   currentUserId: string;
   currentUserName: string;
-  isConversionTeam: boolean;
+  /** @deprecated Mantido apenas por compatibilidade; o controle real usa RBAC (usePermissions). */
+  isConversionTeam?: boolean;
 }
 
 const PRIORITIES = {
-  low: { label: "Baixa", color: "bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800/40 dark:text-slate-400 dark:border-slate-800", bar: "border-l-slate-400" },
-  medium: { label: "Média", color: "bg-blue-50 text-blue-700 border-blue-100 dark:bg-blue-950/20 dark:text-blue-400 dark:border-blue-900/30", bar: "border-l-blue-400" },
-  high: { label: "Alta", color: "bg-amber-50 text-amber-700 border-amber-100 dark:bg-amber-950/20 dark:text-amber-400 dark:border-amber-900/30", bar: "border-l-amber-500" },
-  critical: { label: "Crítica", color: "bg-red-50 text-red-700 border-red-100 dark:bg-red-950/20 dark:text-red-400 dark:border-red-900/30", bar: "border-l-red-500" },
+  low: {
+    label: "Baixa",
+    color:
+      "bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800/40 dark:text-slate-300 dark:border-slate-700",
+    bar: "border-l-slate-400",
+  },
+  medium: {
+    label: "Média",
+    color:
+      "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/30 dark:text-blue-300 dark:border-blue-900/40",
+    bar: "border-l-blue-500",
+  },
+  high: {
+    label: "Alta",
+    color:
+      "bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/30 dark:text-amber-300 dark:border-amber-900/40",
+    bar: "border-l-amber-500",
+  },
+  critical: {
+    label: "Crítica",
+    color:
+      "bg-red-50 text-red-700 border-red-200 dark:bg-red-950/30 dark:text-red-300 dark:border-red-900/40",
+    bar: "border-l-red-500",
+  },
 };
 
 const STATUSES = {
-  open: { label: "Aberta", color: "bg-red-100 text-red-800 dark:bg-red-950/30 dark:text-red-400" },
-  in_progress: { label: "Em Resolução", color: "bg-blue-100 text-blue-800 dark:bg-blue-950/30 dark:text-blue-400" },
-  resolved: { label: "Resolvida", color: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-400" },
-  closed: { label: "Fechada", color: "bg-slate-100 text-slate-800 dark:bg-slate-900 dark:text-slate-400" },
+  open: {
+    label: "Aberta",
+    color: "bg-red-100 text-red-800 dark:bg-red-950/40 dark:text-red-300",
+  },
+  in_progress: {
+    label: "Em Resolução",
+    color: "bg-blue-100 text-blue-800 dark:bg-blue-950/40 dark:text-blue-300",
+  },
+  resolved: {
+    label: "Resolvida",
+    color:
+      "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300",
+  },
+  closed: {
+    label: "Fechada",
+    color: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300",
+  },
 };
+
+interface SelectableProject {
+  id: string;
+  client_name: string;
+  ticket_number: string | null;
+  system_type: string | null;
+  global_status: string | null;
+}
 
 export function ConversionIssuesTab({
   currentUserId,
   currentUserName,
-  isConversionTeam,
 }: ConversionIssuesTabProps) {
-  const { issues, isLoading, createIssue, updateIssue, resolveIssue } = useConversionIssues();
-  const { projects = [] } = useProjectsV2();
+  const { hasPermission } = usePermissions();
+  const canCreate = hasPermission("conversion_home", "create") || hasPermission("conversion_home", "edit");
+  const canEdit = hasPermission("conversion_home", "edit") || hasPermission("conversion_home", "execute");
+  const canDelete = hasPermission("conversion_home", "delete");
+
+  const {
+    issues,
+    isLoading,
+    createIssue,
+    updateIssue,
+    editIssue,
+    resolveIssue,
+    reopenIssue,
+    deleteIssue,
+  } = useConversionIssues();
   const { members = [] } = useTeamAreas();
 
-  // Filters state
+  // Filtros
   const [searchQuery, setSearchQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<string>("active"); // active = open + in_progress
+  const [statusFilter, setStatusFilter] = useState<string>("active");
   const [priorityFilter, setPriorityFilter] = useState<string>("all");
+  const [kindFilter, setKindFilter] = useState<string>("all");
 
-  // Dialogs state
-  const [createDialogOpen, setCreateDialogOpen] = useState(false);
+  // Modais
+  const [formDialogOpen, setFormDialogOpen] = useState(false);
+  const [editingIssue, setEditingIssue] = useState<ConversionIssue | null>(null);
   const [resolveDialogOpen, setResolveDialogOpen] = useState(false);
   const [selectedIssue, setSelectedIssue] = useState<ConversionIssue | null>(null);
+  const [deletingIssue, setDeletingIssue] = useState<ConversionIssue | null>(null);
 
-  // Form states
-  const [newIssue, setNewIssue] = useState({
+  // Busca de todos os projetos (inclusive encerrados) para o seletor
+  const [projectSearch, setProjectSearch] = useState("");
+  const { data: allProjects = [] } = useQuery({
+    queryKey: ["conversionIssuesAllProjects"],
+    enabled: formDialogOpen,
+    staleTime: 2 * 60 * 1000,
+    queryFn: async (): Promise<SelectableProject[]> => {
+      const { data, error } = await supabase
+        .from("projects")
+        .select("id, client_name, ticket_number, system_type, global_status")
+        .eq("is_deleted", false)
+        .order("client_name");
+      if (error) throw error;
+      return (data || []) as SelectableProject[];
+    },
+  });
+
+  // Estado do formulário criar/editar
+  const [formState, setFormState] = useState({
     projectId: "",
     title: "",
     description: "",
+    issueKind: "post_golive" as ConversionIssueKind,
     priority: "medium" as ConversionIssue["priority"],
     ticketNumber0800: "",
+    externalLink: "",
+    assignedTo: "unassigned",
   });
   const [resolutionNotes, setResolutionNotes] = useState("");
 
-  const [showAllProjects, setShowAllProjects] = useState(false);
-  const [queueProjectIds, setQueueProjectIds] = useState<string[]>([]);
+  const conversionMembers = useMemo(() => {
+    const conv = members.filter((m) => m.area === "conversion");
+    return conv.length > 0 ? conv : members;
+  }, [members]);
 
-  // Buscar project_ids com registro na fila de conversão ao abrir o diálogo
-  useEffect(() => {
-    const fetchQueueProjects = async () => {
-      const { data, error } = await supabase
-        .from("conversion_queue")
-        .select("project_id");
-      if (!error && data) {
-        const ids = Array.from(new Set(data.map((item) => item.project_id)));
-        setQueueProjectIds(ids);
-      }
-    };
-    if (createDialogOpen) {
-      fetchQueueProjects();
-    }
-  }, [createDialogOpen]);
+  const filteredProjectsForSelect = useMemo(() => {
+    const q = projectSearch.trim().toLowerCase();
+    if (!q) return allProjects.slice(0, 80);
+    return allProjects
+      .filter(
+        (p) =>
+          p.client_name?.toLowerCase().includes(q) ||
+          p.ticket_number?.toLowerCase().includes(q) ||
+          p.system_type?.toLowerCase().includes(q),
+      )
+      .slice(0, 80);
+  }, [allProjects, projectSearch]);
 
-  // Limpar estado showAllProjects ao fechar o diálogo
-  useEffect(() => {
-    if (!createDialogOpen) {
-      setShowAllProjects(false);
-    }
-  }, [createDialogOpen]);
-
-  // Projetos exibidos no Select (Fila ativa vs. Lista completa)
-  const displayedProjects = useMemo(() => {
-    if (showAllProjects) {
-      return projects;
-    }
-    return projects.filter((p) => queueProjectIds.includes(p.id));
-  }, [projects, queueProjectIds, showAllProjects]);
-
-  const conversionMembers = useMemo(
-    () => members.filter((m) => m.area === "conversion"),
-    [members]
-  );
-
-  // Filtered issues
   const filteredIssues = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
     return issues.filter((issue) => {
-      const matchesSearch =
-        !searchQuery ||
-        issue.clientName?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        issue.ticketNumber?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        issue.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        issue.ticketNumber0800?.includes(searchQuery);
-
       const matchesStatus =
         statusFilter === "all"
           ? true
           : statusFilter === "active"
-          ? issue.status === "open" || issue.status === "in_progress"
-          : issue.status === statusFilter;
-
+            ? issue.status === "open" || issue.status === "in_progress"
+            : issue.status === statusFilter;
       const matchesPriority =
-        priorityFilter === "all" ? true : issue.priority === priorityFilter;
-
-      return matchesSearch && matchesStatus && matchesPriority;
+        priorityFilter === "all" || issue.priority === priorityFilter;
+      const matchesKind =
+        kindFilter === "all" || issue.issueKind === kindFilter;
+      const matchesSearch =
+        !q ||
+        issue.title.toLowerCase().includes(q) ||
+        issue.description.toLowerCase().includes(q) ||
+        issue.clientName?.toLowerCase().includes(q) ||
+        issue.ticketNumber?.toLowerCase().includes(q) ||
+        issue.ticketNumber0800?.toLowerCase().includes(q);
+      return matchesStatus && matchesPriority && matchesKind && matchesSearch;
     });
-  }, [issues, searchQuery, statusFilter, priorityFilter]);
+  }, [issues, searchQuery, statusFilter, priorityFilter, kindFilter]);
 
-  const handleCreateIssue = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newIssue.projectId || !newIssue.title || !newIssue.description) return;
-
-    await createIssue.mutateAsync({
-      projectId: newIssue.projectId,
-      title: newIssue.title,
-      description: newIssue.description,
-      status: "open",
-      priority: newIssue.priority,
-      ticketNumber0800: newIssue.ticketNumber0800 || null,
-      assignedTo: null,
-      reportedBy: currentUserName,
-    });
-
-    setCreateDialogOpen(false);
-    setNewIssue({
+  const openCreateDialog = () => {
+    setEditingIssue(null);
+    setProjectSearch("");
+    setFormState({
       projectId: "",
       title: "",
       description: "",
+      issueKind: "post_golive",
       priority: "medium",
       ticketNumber0800: "",
+      externalLink: "",
+      assignedTo: "unassigned",
     });
+    setFormDialogOpen(true);
   };
 
-  const handleResolveIssue = async () => {
-    if (!selectedIssue || !resolutionNotes) return;
+  const openEditDialog = (issue: ConversionIssue) => {
+    setEditingIssue(issue);
+    setProjectSearch("");
+    setFormState({
+      projectId: issue.projectId,
+      title: issue.title,
+      description: issue.description,
+      issueKind: issue.issueKind,
+      priority: issue.priority,
+      ticketNumber0800: issue.ticketNumber0800 || "",
+      externalLink: issue.externalLink || "",
+      assignedTo: issue.assignedTo || "unassigned",
+    });
+    setFormDialogOpen(true);
+  };
 
+  const handleSaveForm = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!formState.title.trim() || !formState.description.trim()) {
+      toast.error("Preencha o título e a descrição da pendência.");
+      return;
+    }
+    if (!editingIssue && !formState.projectId) {
+      toast.error("Selecione o projeto.");
+      return;
+    }
+    if (
+      formState.externalLink.trim() &&
+      !/^https?:\/\//i.test(formState.externalLink.trim())
+    ) {
+      toast.error("O link externo deve começar com http:// ou https://.");
+      return;
+    }
+
+    const assignedMember =
+      formState.assignedTo !== "unassigned"
+        ? conversionMembers.find((m) => m.id === formState.assignedTo)
+        : null;
+
+    if (editingIssue) {
+      await editIssue.mutateAsync({
+        id: editingIssue.id,
+        targetProjectId: editingIssue.projectId,
+        title: formState.title,
+        description: formState.description,
+        issueKind: formState.issueKind,
+        priority: formState.priority,
+        ticketNumber0800: formState.ticketNumber0800 || null,
+        externalLink: formState.externalLink || null,
+        assignedTo: assignedMember?.id || null,
+        assignedToName: assignedMember?.name || null,
+      });
+    } else {
+      await createIssue.mutateAsync({
+        projectId: formState.projectId,
+        title: formState.title,
+        description: formState.description,
+        issueKind: formState.issueKind,
+        status: "open",
+        priority: formState.priority,
+        ticketNumber0800: formState.ticketNumber0800 || null,
+        externalLink: formState.externalLink || null,
+        assignedTo: assignedMember?.id || null,
+        assignedToName: assignedMember?.name || null,
+        reportedBy: currentUserName,
+      });
+    }
+    setFormDialogOpen(false);
+  };
+
+  const handleResolveSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedIssue || !resolutionNotes.trim()) {
+      toast.error("Informe a nota de resolução.");
+      return;
+    }
     await resolveIssue.mutateAsync({
       id: selectedIssue.id,
       notes: resolutionNotes,
       resolvedByUserId: currentUserId,
+      resolvedByName: currentUserName,
       targetProjectId: selectedIssue.projectId,
     });
-
     setResolveDialogOpen(false);
     setSelectedIssue(null);
     setResolutionNotes("");
   };
 
-  const handleAssignToMe = async (issue: ConversionIssue) => {
-    await updateIssue.mutateAsync({
-      id: issue.id,
-      targetProjectId: issue.projectId,
-      updates: {
-        assigned_to: currentUserId,
-        status: "in_progress",
-      },
-    });
-  };
-
-  const handleAssignTo = async (issue: ConversionIssue, userId: string) => {
-    await updateIssue.mutateAsync({
-      id: issue.id,
-      targetProjectId: issue.projectId,
-      updates: {
-        assigned_to: userId,
-        status: "in_progress",
-      },
-    });
-  };
-
-  const getMemberName = (userId: string | null) => {
-    if (!userId) return "Não atribuída";
-    return members.find((m) => m.id === userId)?.name || "Usuário";
-  };
-
   return (
-    <div className="min-w-0 space-y-2" data-testid="conversion-issues-tab">
-      {/* Header controls */}
-      <div className="flex min-w-0 flex-col items-stretch justify-between gap-2 rounded-lg border border-border bg-muted/30 p-2 sm:flex-row sm:items-center">
-        <div className="flex flex-1 flex-wrap items-center gap-1.5">
-          {/* Search Input */}
-          <div className="relative w-full sm:w-60">
-            <Search className="absolute left-2.5 top-3 h-4 w-4 text-muted-foreground sm:top-2" />
-            <Input
-              placeholder="Buscar por cliente, chamado..."
-              className="h-10 bg-background pl-9 text-xs sm:h-8"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
-          </div>
-
-          {/* Status Filter */}
-          <Select value={statusFilter} onValueChange={setStatusFilter}>
-            <SelectTrigger className="h-10 w-full bg-background text-xs sm:h-8 sm:w-40">
-              <SelectValue placeholder="Status" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="active" className="text-xs">⏳ Ativas (Abertas + Em progresso)</SelectItem>
-              <SelectItem value="all" className="text-xs">📋 Todas</SelectItem>
-              <SelectItem value="open" className="text-xs">🔴 Abertas</SelectItem>
-              <SelectItem value="in_progress" className="text-xs">🔵 Em Resolução</SelectItem>
-              <SelectItem value="resolved" className="text-xs">🟢 Resolvidas</SelectItem>
-            </SelectContent>
-          </Select>
-
-          {/* Priority Filter */}
-          <Select value={priorityFilter} onValueChange={setPriorityFilter}>
-            <SelectTrigger className="h-10 w-full bg-background text-xs sm:h-8 sm:w-36">
-              <SelectValue placeholder="Prioridade" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all" className="text-xs">⚡ Prioridade: Todas</SelectItem>
-              <SelectItem value="critical" className="text-xs">🚨 Crítica</SelectItem>
-              <SelectItem value="high" className="text-xs">🟠 Alta</SelectItem>
-              <SelectItem value="medium" className="text-xs">🔵 Média</SelectItem>
-              <SelectItem value="low" className="text-xs">⚪ Baixa</SelectItem>
-            </SelectContent>
-          </Select>
+    <div data-testid="conversion-issues-tab" className="space-y-2 pb-4">
+      {/* Barra de filtros */}
+      <div className="flex flex-col gap-1.5 rounded-lg border bg-muted/20 p-2 sm:flex-row sm:flex-wrap sm:items-center">
+        <div className="relative min-w-0 flex-1 sm:min-w-[200px]">
+          <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            placeholder="Buscar por cliente, título ou chamado..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="h-10 pl-8 text-base sm:h-8 sm:text-xs"
+          />
         </div>
 
-        <Button
-          size="sm"
-          className="h-10 w-full shrink-0 gap-1.5 bg-primary text-xs font-bold text-primary-foreground shadow-sm hover:bg-primary/95 sm:h-8 sm:w-auto"
-          onClick={() => setCreateDialogOpen(true)}
-        >
-          <Plus className="h-4 w-4" />
-          Relatar Pendência
-        </Button>
+        <Select value={statusFilter} onValueChange={setStatusFilter}>
+          <SelectTrigger className="h-10 w-full text-xs sm:h-8 sm:w-[150px]">
+            <SelectValue placeholder="Status" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="active">Abertas / Em Resolução</SelectItem>
+            <SelectItem value="open">Apenas Abertas</SelectItem>
+            <SelectItem value="in_progress">Em Resolução</SelectItem>
+            <SelectItem value="resolved">Resolvidas</SelectItem>
+            <SelectItem value="closed">Fechadas</SelectItem>
+            <SelectItem value="all">Todos os Status</SelectItem>
+          </SelectContent>
+        </Select>
+
+        <Select value={kindFilter} onValueChange={setKindFilter}>
+          <SelectTrigger className="h-10 w-full text-xs sm:h-8 sm:w-[180px]">
+            <SelectValue placeholder="Tipo" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Todos os Tipos</SelectItem>
+            <SelectItem value="post_golive">Pós-GoLive</SelectItem>
+            <SelectItem value="pending_leg">Sistema / Perna Pendente</SelectItem>
+            <SelectItem value="homologation_followup">Complemento de Homologação</SelectItem>
+          </SelectContent>
+        </Select>
+
+        <Select value={priorityFilter} onValueChange={setPriorityFilter}>
+          <SelectTrigger className="h-10 w-full text-xs sm:h-8 sm:w-[130px]">
+            <SelectValue placeholder="Prioridade" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Prioridades</SelectItem>
+            <SelectItem value="critical">Crítica</SelectItem>
+            <SelectItem value="high">Alta</SelectItem>
+            <SelectItem value="medium">Média</SelectItem>
+            <SelectItem value="low">Baixa</SelectItem>
+          </SelectContent>
+        </Select>
+
+        {canCreate && (
+          <Button
+            type="button"
+            size="sm"
+            onClick={openCreateDialog}
+            className="h-10 gap-1.5 text-xs sm:h-8"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Relatar Pendência
+          </Button>
+        )}
       </div>
 
-      {/* Grid of issues */}
+      {/* Lista */}
       {isLoading ? (
-        <div className="py-8 text-center text-sm text-muted-foreground">
-          Carregando pendências...
+        <div className="flex justify-center py-10">
+          <Loader2 className="h-6 w-6 animate-spin text-primary" />
         </div>
       ) : filteredIssues.length === 0 ? (
-        <Card className="border border-dashed border-border bg-muted/5 p-5 text-center">
-          <AlertCircle className="mx-auto mb-2 h-9 w-9 text-muted-foreground/45" />
-          <h3 className="mb-1 text-sm font-semibold text-foreground">
-            Nenhuma pendência encontrada
-          </h3>
-          <p className="text-xs text-muted-foreground max-w-sm mx-auto">
-            Use o botão "Relatar Pendência" para cadastrar problemas reportados após a entrega da conversão.
-          </p>
+        <Card>
+          <CardContent className="flex flex-col items-center justify-center py-10 text-center">
+            <AlertCircle className="mb-2 h-10 w-10 text-muted-foreground/30" />
+            <p className="text-sm text-muted-foreground">
+              Nenhuma pendência encontrada com os filtros atuais.
+            </p>
+          </CardContent>
         </Card>
       ) : (
-        <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
-          <AnimatePresence mode="popLayout">
-            {filteredIssues.map((issue) => (
-              <motion.div
-                key={issue.id}
-                layout
-                initial={{ opacity: 0, scale: 0.98 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.98 }}
-                transition={{ duration: 0.2 }}
-              >
-                <Card
-                  className={cn(
-                    "relative flex h-full min-w-0 flex-col justify-between overflow-hidden border-l-4 shadow-sm transition-shadow hover:shadow-md",
-                    PRIORITIES[issue.priority].bar
-                  )}
-                >
-                  <CardContent className="flex min-w-0 flex-1 flex-col justify-between space-y-2.5 p-3">
-                    <div>
-                      {/* Top Header Card */}
-                      <div className="flex justify-between items-start gap-2">
-                        <div>
-                          <EllevoTicketLink
-                            ticketNumber={issue.ticketNumber}
-                            className="rounded-md border border-primary/20 bg-primary/10 px-2 py-0.5 text-[10px] font-extrabold text-primary"
-                          >
-                            {issue.ticketNumber ? `#${issue.ticketNumber}` : "Sem Ticket"}
-                          </EllevoTicketLink>
-                          <h4 className="font-bold text-slate-800 dark:text-slate-100 text-sm mt-1.5 leading-snug break-words">
-                            {issue.clientName}
-                          </h4>
-                        </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          {issue.ticketNumber0800 && (
-                            <Badge variant="outline" className="bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/20 dark:text-rose-400 dark:border-rose-900/50 text-[10px] px-1.5 py-0">
-                              <EllevoTicketLink ticketNumber={issue.ticketNumber0800} showIcon={false}>
-                                0800 #{issue.ticketNumber0800}
-                              </EllevoTicketLink>
-                            </Badge>
-                          )}
-                          <Badge className={cn("text-[9px] font-bold px-1.5 py-0 shadow-none border", PRIORITIES[issue.priority].color)}>
-                            {PRIORITIES[issue.priority].label}
-                          </Badge>
-                          <Badge className={cn("text-[9px] font-bold px-1.5 py-0 shadow-none", STATUSES[issue.status].color)}>
-                            {STATUSES[issue.status].label}
-                          </Badge>
-                        </div>
-                      </div>
+        <div className="space-y-2">
+          {filteredIssues.map((issue) => {
+            const pMeta = PRIORITIES[issue.priority] || PRIORITIES.medium;
+            const sMeta = STATUSES[issue.status] || STATUSES.open;
+            const isClosedProject = issue.projectGlobalStatus === "done";
+            const isResolved = issue.status === "resolved" || issue.status === "closed";
 
-                      {/* Content Section */}
-                      <div className="mt-2.5 space-y-1.5">
-                        <p className="text-xs font-semibold text-foreground/90">{issue.title}</p>
-                        <p className="text-xs text-muted-foreground whitespace-pre-wrap leading-relaxed line-clamp-4">
-                          {issue.description}
-                        </p>
-                      </div>
+            return (
+              <Card
+                key={issue.id}
+                className={cn("overflow-hidden border-l-4", pMeta.bar)}
+              >
+                <CardContent className="flex flex-col justify-between gap-3 p-3 sm:flex-row sm:items-start sm:p-4">
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Badge variant="outline" className={cn("text-[10px]", pMeta.color)}>
+                        {pMeta.label}
+                      </Badge>
+                      <Badge variant="secondary" className={cn("text-[10px]", sMeta.color)}>
+                        {sMeta.label}
+                      </Badge>
+                      <Badge variant="outline" className="text-[10px]">
+                        {ISSUE_KIND_LABELS[issue.issueKind] || "Pós-GoLive"}
+                      </Badge>
+                      {isClosedProject && !isResolved && (
+                        <Badge
+                          variant="outline"
+                          className="border-amber-300 bg-amber-50 text-[10px] text-amber-800 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-300"
+                        >
+                          Projeto Finalizado
+                        </Badge>
+                      )}
+                      {issue.ticketNumber0800 && (
+                        <EllevoTicketLink
+                          ticketNumber={issue.ticketNumber0800}
+                          className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px]"
+                        />
+                      )}
                     </div>
 
-                    {/* Footer Info */}
-                    <div className="mt-2.5 space-y-2 border-t border-border pt-2.5">
-                      <div className="flex flex-wrap items-center justify-between text-[11px] text-muted-foreground gap-2">
-                        <div className="flex items-center gap-1">
-                          <User className="h-3 w-3" />
-                          <span>Relatado por: <strong>{issue.reportedBy}</strong></span>
-                        </div>
-                        <div className="flex items-center gap-1">
-                          <Calendar className="h-3 w-3" />
-                          <span>{format(issue.createdAt, "dd/MM/yyyy 'às' HH:mm", { locale: ptBR })}</span>
-                        </div>
-                      </div>
+                    <div>
+                      <h4 className="break-words text-sm font-semibold text-foreground">
+                        {issue.title}
+                      </h4>
+                      <p className="text-xs font-medium text-muted-foreground">
+                        {issue.clientName || "Projeto"}
+                        {issue.ticketNumber ? ` · OS #${issue.ticketNumber}` : ""}
+                      </p>
+                    </div>
 
-                      {/* Resolution details if resolved */}
-                      {issue.status === "resolved" && issue.resolutionNotes && (
-                        <div className="bg-emerald-50/50 dark:bg-emerald-950/10 border border-emerald-100 dark:border-emerald-900/30 p-2 rounded-lg text-xs">
-                          <p className="text-[10px] font-bold text-emerald-800 dark:text-emerald-400 flex items-center gap-1">
-                            <CheckCircle className="h-3 w-3 text-emerald-500" />
-                            Resolvido em {issue.resolvedAt ? format(issue.resolvedAt, "dd/MM/yyyy") : ""}
-                          </p>
-                          <p className="text-muted-foreground mt-0.5 leading-relaxed">{issue.resolutionNotes}</p>
-                        </div>
+                    <p className="whitespace-pre-wrap break-words text-xs text-muted-foreground">
+                      {issue.description}
+                    </p>
+
+                    {issue.externalLink && (
+                      <a
+                        href={issue.externalLink}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                      >
+                        <ExternalLink className="h-3 w-3" />
+                        Abrir link / evidência externa
+                      </a>
+                    )}
+
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-1 text-[11px] text-muted-foreground">
+                      <span className="inline-flex items-center gap-1">
+                        <User className="h-3 w-3" />
+                        Relatado por <strong>{issue.reportedBy}</strong>
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <Calendar className="h-3 w-3" />
+                        {format(issue.createdAt, "dd/MM/yyyy", { locale: ptBR })}
+                      </span>
+                      {issue.assignedToName && (
+                        <span className="inline-flex items-center gap-1">
+                          <UserCheck className="h-3 w-3" />
+                          Responsável: <strong>{issue.assignedToName}</strong>
+                        </span>
+                      )}
+                    </div>
+
+                    {issue.resolutionNotes && (
+                      <div className="rounded-md border border-emerald-200 bg-emerald-50/60 p-2 text-xs text-emerald-900 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-200">
+                        <strong>Resolução{issue.resolvedByName ? ` (${issue.resolvedByName})` : ""}:</strong>{" "}
+                        {issue.resolutionNotes}
+                      </div>
+                    )}
+                  </div>
+
+                  {(canEdit || canDelete) && (
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      {canEdit && !isResolved && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="h-9 gap-1 text-xs"
+                          onClick={() => {
+                            setSelectedIssue(issue);
+                            setResolutionNotes("");
+                            setResolveDialogOpen(true);
+                          }}
+                        >
+                          <CheckCircle className="h-3.5 w-3.5 text-emerald-600" />
+                          Resolver
+                        </Button>
                       )}
 
-                      {/* Action buttons */}
-                      <div className="flex items-center justify-between pt-1 gap-2">
-                        <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                          <UserCheck className="h-3.5 w-3.5" />
-                          <span>Resp: <strong>{getMemberName(issue.assignedTo)}</strong></span>
-                        </div>
-
-                        {issue.status !== "resolved" && issue.status !== "closed" && (
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            {/* Delegate Menu */}
-                            <DropdownMenu>
-                              <DropdownMenuTrigger asChild>
-                                <Button variant="outline" size="icon" className="h-9 w-9 text-muted-foreground sm:h-7 sm:w-7">
-                                  <MoreVertical className="h-3.5 w-3.5" />
-                                </Button>
-                              </DropdownMenuTrigger>
-                              <DropdownMenuContent align="end" className="w-48">
-                                <DropdownMenuItem onClick={() => handleAssignToMe(issue)} className="text-xs">
-                                  <UserCheck className="mr-2 h-3.5 w-3.5" /> Assumir Pendência
-                                </DropdownMenuItem>
-                                {isConversionTeam && conversionMembers.length > 0 && (
-                                  <>
-                                    <div className="h-px bg-slate-100 dark:bg-slate-800 my-1" />
-                                    <p className="text-[9px] font-bold text-muted-foreground px-2 py-0.5 uppercase tracking-wider">Delegar para:</p>
-                                    {conversionMembers.map((m) => (
-                                      <DropdownMenuItem
-                                        key={m.id}
-                                        onClick={() => handleAssignTo(issue, m.id)}
-                                        className="text-xs"
-                                      >
-                                        {m.name}
-                                      </DropdownMenuItem>
-                                    ))}
-                                  </>
-                                )}
-                              </DropdownMenuContent>
-                            </DropdownMenu>
-
-                            {/* Resolve Button */}
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              className="h-9 border-emerald-200 text-xs text-emerald-700 hover:bg-emerald-50 sm:h-7"
-                              onClick={() => {
-                                setSelectedIssue(issue);
-                                setResolveDialogOpen(true);
-                              }}
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="h-9 w-9"
+                            aria-label="Ações da pendência"
+                          >
+                            <MoreVertical className="h-4 w-4" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          {canEdit && (
+                            <DropdownMenuItem onClick={() => openEditDialog(issue)}>
+                              <Pencil className="mr-2 h-3.5 w-3.5" />
+                              Editar
+                            </DropdownMenuItem>
+                          )}
+                          {canEdit && issue.status === "open" && (
+                            <DropdownMenuItem
+                              onClick={() =>
+                                updateIssue.mutate({
+                                  id: issue.id,
+                                  targetProjectId: issue.projectId,
+                                  updates: {
+                                    status: "in_progress",
+                                    assigned_to: currentUserId,
+                                    assigned_to_name: currentUserName,
+                                  },
+                                })
+                              }
                             >
-                              <CheckCircle className="mr-1 h-3.5 w-3.5" />
-                              Marcar Resolvida
-                            </Button>
-                          </div>
-                        )}
-                      </div>
+                              <UserCheck className="mr-2 h-3.5 w-3.5" />
+                              Assumir e Iniciar
+                            </DropdownMenuItem>
+                          )}
+                          {canEdit && isResolved && (
+                            <DropdownMenuItem
+                              onClick={() =>
+                                reopenIssue.mutate({
+                                  id: issue.id,
+                                  targetProjectId: issue.projectId,
+                                })
+                              }
+                            >
+                              <RotateCcw className="mr-2 h-3.5 w-3.5" />
+                              Reabrir Pendência
+                            </DropdownMenuItem>
+                          )}
+                          {canDelete && (
+                            <DropdownMenuItem
+                              className="text-destructive focus:text-destructive"
+                              onClick={() => setDeletingIssue(issue)}
+                            >
+                              <Trash2 className="mr-2 h-3.5 w-3.5" />
+                              Excluir
+                            </DropdownMenuItem>
+                          )}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </div>
-                  </CardContent>
-                </Card>
-              </motion.div>
-            ))}
-          </AnimatePresence>
+                  )}
+                </CardContent>
+              </Card>
+            );
+          })}
         </div>
       )}
 
-      {/* Modal: Relatar nova pendência */}
-      <Dialog open={createDialogOpen} onOpenChange={setCreateDialogOpen}>
-        <DialogContent className="max-h-[calc(100dvh-1rem)] w-[calc(100vw-1rem)] min-w-0 max-w-md overflow-y-auto p-4 sm:p-6" data-testid="conversion-issue-create-dialog">
-          <DialogHeader>
-            <DialogTitle className="text-base font-bold flex items-center gap-1.5">
-              <AlertCircle className="h-5 w-5 text-primary" />
-              Relatar Pendência de Conversão
-            </DialogTitle>
-            <DialogDescription className="text-xs">
-              Relate erros de dados, divergências ou inconformidades encontradas pelo cliente.
-            </DialogDescription>
-          </DialogHeader>
-          <form onSubmit={handleCreateIssue} className="space-y-3.5 pt-2">
-            {/* Project Select */}
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <Label className="text-xs font-semibold">Cliente / Projeto</Label>
-                <button
-                  type="button"
-                  onClick={() => setShowAllProjects(!showAllProjects)}
-                  className="text-[10px] text-primary hover:underline font-semibold"
-                >
-                  {showAllProjects ? "Mostrar apenas fila de conversão" : "Conversão antiga (Fora da fila)"}
-                </button>
+      {/* Modal Criar / Editar Pendência */}
+      <Dialog open={formDialogOpen} onOpenChange={setFormDialogOpen}>
+        <DialogContent className="max-h-[calc(100dvh-1rem)] w-[calc(100vw-1rem)] max-w-lg overflow-hidden p-0">
+          <form
+            onSubmit={handleSaveForm}
+            className="flex max-h-[calc(100dvh-1rem)] flex-col"
+          >
+            <div className="overflow-y-auto p-4 sm:p-6">
+              <DialogHeader>
+                <DialogTitle>
+                  {editingIssue ? "Editar Pendência" : "Relatar Pendência / Complemento"}
+                </DialogTitle>
+                <DialogDescription>
+                  Registre pendências pós-GoLive, sistemas/pernas pendentes ou complementos de homologação — inclusive para projetos já finalizados.
+                </DialogDescription>
+              </DialogHeader>
+
+              <div className="mt-4 space-y-3">
+                {!editingIssue && (
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-medium">
+                      Projeto / Cartório <span className="text-destructive">*</span>
+                    </Label>
+                    <Input
+                      value={projectSearch}
+                      onChange={(e) => setProjectSearch(e.target.value)}
+                      placeholder="Filtrar projeto por nome ou OS..."
+                      className="h-10 text-base sm:h-9 sm:text-xs"
+                    />
+                    <Select
+                      value={formState.projectId}
+                      onValueChange={(v) =>
+                        setFormState((prev) => ({ ...prev, projectId: v }))
+                      }
+                    >
+                      <SelectTrigger className="h-10 text-base sm:h-9 sm:text-xs">
+                        <SelectValue placeholder="Selecione o projeto" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {filteredProjectsForSelect.map((p) => (
+                          <SelectItem key={p.id} value={p.id}>
+                            {p.client_name}
+                            {p.ticket_number ? ` (#${p.ticket_number})` : ""}
+                            {p.global_status === "done" ? " · Finalizado" : ""}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-medium">Tipo</Label>
+                    <Select
+                      value={formState.issueKind}
+                      onValueChange={(v) =>
+                        setFormState((prev) => ({
+                          ...prev,
+                          issueKind: v as ConversionIssueKind,
+                        }))
+                      }
+                    >
+                      <SelectTrigger className="h-10 text-base sm:h-9 sm:text-xs">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="post_golive">Pós-GoLive</SelectItem>
+                        <SelectItem value="pending_leg">Sistema / Perna Pendente</SelectItem>
+                        <SelectItem value="homologation_followup">
+                          Complemento de Homologação
+                        </SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-medium">Prioridade</Label>
+                    <Select
+                      value={formState.priority}
+                      onValueChange={(v) =>
+                        setFormState((prev) => ({
+                          ...prev,
+                          priority: v as ConversionIssue["priority"],
+                        }))
+                      }
+                    >
+                      <SelectTrigger className="h-10 text-base sm:h-9 sm:text-xs">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="low">Baixa</SelectItem>
+                        <SelectItem value="medium">Média</SelectItem>
+                        <SelectItem value="high">Alta</SelectItem>
+                        <SelectItem value="critical">Crítica</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label className="text-xs font-medium">
+                    Título <span className="text-destructive">*</span>
+                  </Label>
+                  <Input
+                    value={formState.title}
+                    onChange={(e) =>
+                      setFormState((prev) => ({ ...prev, title: e.target.value }))
+                    }
+                    placeholder="Ex.: Falta migrar acervo de escrituras antigas"
+                    className="h-10 text-base sm:h-9 sm:text-sm"
+                    required
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label className="text-xs font-medium">
+                    Descrição <span className="text-destructive">*</span>
+                  </Label>
+                  <Textarea
+                    value={formState.description}
+                    onChange={(e) =>
+                      setFormState((prev) => ({
+                        ...prev,
+                        description: e.target.value,
+                      }))
+                    }
+                    rows={3}
+                    placeholder="Detalhe o problema, tabela/módulo afetado e contexto..."
+                    className="text-base sm:text-sm"
+                    required
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-medium">Chamado 0800 / Ellevo</Label>
+                    <Input
+                      value={formState.ticketNumber0800}
+                      onChange={(e) =>
+                        setFormState((prev) => ({
+                          ...prev,
+                          ticketNumber0800: e.target.value,
+                        }))
+                      }
+                      placeholder="Opcional"
+                      className="h-10 text-base sm:h-9 sm:text-sm"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-medium">Responsável</Label>
+                    <Select
+                      value={formState.assignedTo}
+                      onValueChange={(v) =>
+                        setFormState((prev) => ({ ...prev, assignedTo: v }))
+                      }
+                    >
+                      <SelectTrigger className="h-10 text-base sm:h-9 sm:text-xs">
+                        <SelectValue placeholder="Não atribuído" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="unassigned">Não atribuído</SelectItem>
+                        {conversionMembers.map((m) => (
+                          <SelectItem key={m.id} value={m.id}>
+                            {m.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label className="text-xs font-medium">
+                    Link Externo (SharePoint / OneDrive / Evidência)
+                  </Label>
+                  <Input
+                    value={formState.externalLink}
+                    onChange={(e) =>
+                      setFormState((prev) => ({
+                        ...prev,
+                        externalLink: e.target.value,
+                      }))
+                    }
+                    placeholder="https://..."
+                    className="h-10 text-base sm:h-9 sm:text-sm"
+                  />
+                </div>
               </div>
-              <Select
-                value={newIssue.projectId}
-                onValueChange={(val) => setNewIssue((prev) => ({ ...prev, projectId: val }))}
+            </div>
+
+            <DialogFooter className="border-t bg-muted/20 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:px-6">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setFormDialogOpen(false)}
+                className="h-10 sm:h-9"
               >
-                <SelectTrigger className="text-xs h-9 border">
-                  <SelectValue placeholder={showAllProjects ? "Selecione qualquer cliente..." : "Selecione cliente da fila..."} />
-                </SelectTrigger>
-                <SelectContent className="max-h-60">
-                  {displayedProjects.length === 0 ? (
-                    <div className="p-3 text-center text-xs text-muted-foreground">
-                      Nenhum projeto ativo na esteira.<br />
-                      <button
-                        type="button"
-                        onClick={() => setShowAllProjects(true)}
-                        className="text-primary hover:underline font-bold mt-1.5 block mx-auto text-[11px]"
-                      >
-                        Ativar Conversão Antiga
-                      </button>
-                    </div>
-                  ) : (
-                    displayedProjects.map((p) => (
-                      <SelectItem key={p.id} value={p.id} className="text-xs">
-                        {p.clientName} (#{p.ticketNumber})
-                      </SelectItem>
-                    ))
-                  )}
-                </SelectContent>
-              </Select>
-            </div>
-
-            {/* Title Input */}
-            <div className="space-y-1.5">
-              <Label className="text-xs font-semibold">Título Curto</Label>
-              <Input
-                placeholder="Ex: Diferença nos saldos devedores de parcelas"
-                className="text-xs h-9"
-                required
-                value={newIssue.title}
-                onChange={(e) => setNewIssue((prev) => ({ ...prev, title: e.target.value }))}
-              />
-            </div>
-
-            {/* Chamado 0800 */}
-            <div className="space-y-1.5">
-              <Label className="text-xs font-semibold flex items-center gap-1.5">
-                Número do Chamado 0800
-                <span className="text-[10px] text-muted-foreground font-normal">(Opcional)</span>
-              </Label>
-              <Input
-                placeholder="Ex: 85210"
-                className="text-xs h-9"
-                value={newIssue.ticketNumber0800}
-                onChange={(e) => setNewIssue((prev) => ({ ...prev, ticketNumber0800: e.target.value }))}
-              />
-            </div>
-
-            {/* Priority & Status Row */}
-            <div className="space-y-1.5">
-              <Label className="text-xs font-semibold">Prioridade da Resolução</Label>
-              <Select
-                value={newIssue.priority}
-                onValueChange={(val) => setNewIssue((prev) => ({ ...prev, priority: val as ConversionIssue["priority"] }))}
-              >
-                <SelectTrigger className="text-xs h-9">
-                  <SelectValue placeholder="Selecione..." />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="low" className="text-xs">💤 Baixa</SelectItem>
-                  <SelectItem value="medium" className="text-xs">🔵 Média</SelectItem>
-                  <SelectItem value="high" className="text-xs">🟠 Alta</SelectItem>
-                  <SelectItem value="critical" className="text-xs">🚨 Crítica</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            {/* Description Textarea */}
-            <div className="space-y-1.5">
-              <Label className="text-xs font-semibold">Descrição do Problema</Label>
-              <Textarea
-                placeholder="Descreva detalhadamente o erro de dados, qual relatório/tela apresenta o erro e o comportamento esperado."
-                className="text-xs resize-none h-24"
-                required
-                value={newIssue.description}
-                onChange={(e) => setNewIssue((prev) => ({ ...prev, description: e.target.value }))}
-              />
-            </div>
-
-            <DialogFooter className="flex-col gap-2 pt-2 sm:flex-row">
-              <Button type="button" variant="outline" size="sm" onClick={() => setCreateDialogOpen(false)} className="w-full text-xs sm:w-auto">
                 Cancelar
               </Button>
-              <Button type="submit" size="sm" className="w-full bg-primary text-xs font-bold text-primary-foreground hover:bg-primary/95 sm:w-auto" disabled={!newIssue.projectId || !newIssue.title || !newIssue.description}>
-                Salvar Pendência
+              <Button
+                type="submit"
+                disabled={createIssue.isPending || editIssue.isPending}
+                className="h-10 sm:h-9"
+              >
+                {(createIssue.isPending || editIssue.isPending) && (
+                  <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+                )}
+                {editingIssue ? "Salvar Alterações" : "Cadastrar Pendência"}
               </Button>
             </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
 
-      {/* Modal: Resolver pendência */}
+      {/* Modal Resolver */}
       <Dialog open={resolveDialogOpen} onOpenChange={setResolveDialogOpen}>
-        <DialogContent className="max-h-[calc(100dvh-1rem)] w-[calc(100vw-1rem)] min-w-0 max-w-md overflow-y-auto p-4 sm:p-6">
-          <DialogHeader>
-            <DialogTitle className="text-base font-bold flex items-center gap-1.5">
-              <CheckCircle className="h-5 w-5 text-emerald-500" />
-              Resolver Pendência
-            </DialogTitle>
-            <DialogDescription className="text-xs">
-              Descreva as ações realizadas para corrigir esta pendência de dados.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4 pt-2">
-            <div className="bg-slate-50 dark:bg-slate-900 p-3 rounded-lg border border-slate-200 dark:border-slate-800 text-xs">
-              <p className="font-bold text-foreground">{selectedIssue?.clientName}</p>
-              <p className="text-muted-foreground mt-1 font-semibold">{selectedIssue?.title}</p>
-              <p className="text-muted-foreground mt-0.5 whitespace-pre-wrap">{selectedIssue?.description}</p>
-            </div>
-
+        <DialogContent className="w-[calc(100vw-1rem)] max-w-md">
+          <form onSubmit={handleResolveSubmit} className="space-y-4">
+            <DialogHeader>
+              <DialogTitle>Resolver Pendência</DialogTitle>
+              <DialogDescription>{selectedIssue?.title}</DialogDescription>
+            </DialogHeader>
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold">Notas de Resolução</Label>
+              <Label className="text-xs font-medium">
+                Nota de Resolução <span className="text-destructive">*</span>
+              </Label>
               <Textarea
-                placeholder="Ex: Corrigido via script SQL na base do cliente no dia 03/07. Ajustado saldo de parcelas do contrato X."
-                className="text-xs resize-none h-24"
-                required
                 value={resolutionNotes}
                 onChange={(e) => setResolutionNotes(e.target.value)}
+                rows={4}
+                placeholder="Descreva o que foi corrigido ou entregue..."
+                className="text-base sm:text-sm"
+                required
               />
             </div>
-
-            <DialogFooter className="flex-col gap-2 sm:flex-row">
-              <Button type="button" variant="outline" size="sm" onClick={() => setResolveDialogOpen(false)} className="w-full text-xs sm:w-auto">
-                Cancelar
-              </Button>
+            <DialogFooter>
               <Button
                 type="button"
-                size="sm"
-                className="w-full bg-emerald-600 text-xs font-bold text-white hover:bg-emerald-700 sm:w-auto"
-                disabled={!resolutionNotes}
-                onClick={handleResolveIssue}
+                variant="outline"
+                onClick={() => setResolveDialogOpen(false)}
               >
+                Cancelar
+              </Button>
+              <Button type="submit" disabled={resolveIssue.isPending}>
+                {resolveIssue.isPending && (
+                  <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+                )}
                 Confirmar Resolução
               </Button>
             </DialogFooter>
-          </div>
+          </form>
         </DialogContent>
       </Dialog>
+
+      {/* Confirmação de Exclusão */}
+      <AlertDialog
+        open={Boolean(deletingIssue)}
+        onOpenChange={(open) => !open && setDeletingIssue(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Excluir pendência?</AlertDialogTitle>
+            <AlertDialogDescription>
+              A pendência "{deletingIssue?.title}" será removida permanentemente.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={async () => {
+                if (!deletingIssue) return;
+                await deleteIssue.mutateAsync({
+                  id: deletingIssue.id,
+                  targetProjectId: deletingIssue.projectId,
+                });
+                setDeletingIssue(null);
+              }}
+            >
+              Excluir
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

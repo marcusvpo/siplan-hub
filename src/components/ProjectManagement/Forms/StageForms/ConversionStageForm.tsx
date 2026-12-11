@@ -1,8 +1,15 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { ConversionStageV2, StageStatus } from "@/types/ProjectV2";
 import { Label } from "@/components/ui/label";
 import { SafeDateInput } from "@/components/ui/safe-date-input";
 import { ConversionQueueItem } from "@/hooks/useConversionQueue";
+import { useConversionIssues } from "@/hooks/useConversionIssues";
+import { usePermissions } from "@/hooks/usePermissions";
+import {
+  getConversionQueueStatusMeta,
+  normalizeProjectHomologationStatus,
+} from "@/utils/conversion-queue-status";
 import {
   Select,
   SelectContent,
@@ -56,11 +63,28 @@ export function ConversionStageForm({
   onRemoveFromQueue,
 }: ConversionStageFormProps) {
   const [selectedPriority, setSelectedPriority] = useState<number>(3); // 3: Normal, 2: Média, 1: Alta
+  const { hasPermission } = usePermissions();
+  const canDeleteQueue = hasPermission("conversion_home", "delete");
+  const { issues: projectIssues = [] } = useConversionIssues(projectId);
+  const openIssuesCount = projectIssues.filter(
+    (issue) => issue.status === "open" || issue.status === "in_progress",
+  ).length;
+  const queueStatusMeta = conversionItem
+    ? getConversionQueueStatusMeta(
+        conversionItem.queueStatus,
+        conversionItem.homologationStatus,
+      )
+    : null;
+  const normalizedHomologationStatus =
+    normalizeProjectHomologationStatus(stage.homologationStatus) || "";
+  const canRemoveQueueItem =
+    Boolean(conversionItem) &&
+    (canDeleteQueue || (canEditProjects && Boolean(conversionItem?.assignedTo)));
 
   return (
     <>
       <div className="col-span-full mb-2.5">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <AlertDialog>
             <AlertDialogTrigger asChild>
               <Button
@@ -83,13 +107,6 @@ export function ConversionStageForm({
                   <>
                     <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" />
                     Na Fila de Conversão
-                    <a
-                      href="/conversion/atividades"
-                      className="ml-2 inline-flex items-center text-xs underline"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <ExternalLink className="h-3 w-3" />
-                    </a>
                   </>
                 ) : (
                   <>
@@ -141,7 +158,21 @@ export function ConversionStageForm({
             )}
           </AlertDialog>
 
-          {isInConversionQueue && conversionItem && (
+          {isInConversionQueue && (
+            <Button
+              asChild
+              variant="outline"
+              size="sm"
+              className="h-8 gap-1.5 text-xs"
+            >
+              <Link to={`/conversion/atividades?projectId=${projectId}`}>
+                <ExternalLink className="h-3.5 w-3.5" />
+                Abrir na Fila
+              </Link>
+            </Button>
+          )}
+
+          {isInConversionQueue && conversionItem && canRemoveQueueItem && (
             <AlertDialog>
               <AlertDialogTrigger asChild>
                 <Button
@@ -190,26 +221,41 @@ export function ConversionStageForm({
           )}
         </div>
 
-        {isInConversionQueue && conversionItem && (
-          <div className="mt-2 text-sm text-muted-foreground">
-            Status:{" "}
-            <Badge variant="outline" className="ml-1">
-              {conversionItem.queueStatus === "pending" && "Pendente"}
-              {conversionItem.queueStatus === "in_progress" && "Em Andamento"}
-              {conversionItem.queueStatus === "awaiting_homologation" &&
-                "Aguard. Homologação"}
-              {conversionItem.queueStatus === "homologation_issues" &&
-                "Inconsistências"}
-              {conversionItem.queueStatus === "approved" && "Aprovado"}
-              {conversionItem.queueStatus === "done" && "Concluído"}
-            </Badge>
-            {conversionItem.assignedToName && (
-              <span className="ml-3">
-                Responsável: <strong>{conversionItem.assignedToName}</strong>
-              </span>
+        {(isInConversionQueue && conversionItem && queueStatusMeta) || openIssuesCount > 0 ? (
+          <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            {isInConversionQueue && conversionItem && queueStatusMeta && (
+              <>
+                <span>
+                  Fila:
+                  <Badge variant="outline" className={cn("ml-1.5 text-[11px]", queueStatusMeta.badgeClass)}>
+                    {queueStatusMeta.label}
+                  </Badge>
+                </span>
+                {conversionItem.currentRoundNumber ? (
+                  <Badge variant="secondary" className="text-[11px]">
+                    Rodada #{conversionItem.currentRoundNumber}
+                  </Badge>
+                ) : null}
+                {conversionItem.assignedToName && (
+                  <span>
+                    Responsável: <strong>{conversionItem.assignedToName}</strong>
+                  </span>
+                )}
+              </>
+            )}
+            {openIssuesCount > 0 && (
+              <Link
+                to={`/conversion/atividades?tab=issues&projectId=${projectId}`}
+                className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-300"
+              >
+                {openIssuesCount}{" "}
+                {openIssuesCount === 1
+                  ? "pendência de conversão aberta"
+                  : "pendências de conversão abertas"}
+              </Link>
             )}
           </div>
-        )}
+        ) : null}
       </div>
 
       <div className="space-y-2.5">
@@ -218,7 +264,7 @@ export function ConversionStageForm({
           Status Homologação
         </Label>
         <Select
-          value={stage.homologationStatus || ""}
+          value={normalizedHomologationStatus}
           onValueChange={(v) =>
             onUpdate({ homologationStatus: v as StatusType })
           }

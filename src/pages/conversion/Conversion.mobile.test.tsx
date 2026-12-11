@@ -1,10 +1,23 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ConversionEngineItem } from "@/hooks/useConversionEngines";
 import type { ConversionQueueItem } from "@/hooks/useConversionQueue";
 import Conversion from "./Conversion";
 import ConversionEngines from "./ConversionEngines";
+
+const renderWithProviders = (ui: React.ReactElement) => {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter>{ui}</MemoryRouter>
+    </QueryClientProvider>,
+  );
+};
 
 const mocks = vi.hoisted(() => ({
   useConversionQueue: vi.fn(),
@@ -20,6 +33,31 @@ vi.mock("@/hooks/useConversionQueue", () => ({
 
 vi.mock("@/hooks/useConversionEngines", () => ({
   useConversionEngines: () => mocks.useConversionEngines(),
+  useConversionEnginesCatalogSummary: () => ({ catalog: [] }),
+  useRequestConversionEngine: () => ({ requestEngine: vi.fn(), isRequesting: false }),
+  findMatchingCatalogEngine: () => null,
+}));
+
+vi.mock("@/hooks/useHomologationRounds", () => ({
+  useHomologationRounds: () => ({
+    rounds: [],
+    currentRound: null,
+    isLoading: false,
+    createRound: { mutateAsync: vi.fn(), isPending: false },
+    assumeRound: { mutateAsync: vi.fn(), isPending: false },
+    releaseRound: { mutateAsync: vi.fn(), isPending: false },
+    submitVerdict: { mutateAsync: vi.fn(), isPending: false },
+  }),
+  openConversionArtifact: vi.fn(),
+}));
+
+vi.mock("@/hooks/useOperationalImplementers", () => ({
+  useOperationalImplementers: () => ({
+    implementers: [],
+    isLoading: false,
+    getImplementersForSystem: () => [],
+    normalizeSystemToSlug: () => null,
+  }),
 }));
 
 vi.mock("@/hooks/use-mobile", () => ({
@@ -50,16 +88,8 @@ vi.mock("@/hooks/useConversionIssues", () => ({
   useConversionIssues: () => ({ issues: [] }),
 }));
 
-vi.mock("@/components/conversion/ConversionPostDrawer", () => ({
-  ConversionPostDrawer: () => null,
-}));
-
 vi.mock("@/components/conversion/ConversionIssuesTab", () => ({
   ConversionIssuesTab: () => <div data-testid="mock-conversion-issues" />,
-}));
-
-vi.mock("./MyQueueDetailedCard", () => ({
-  MyQueueDetailedCard: () => <div data-testid="mock-my-queue-card" />,
 }));
 
 vi.mock("sonner", () => ({
@@ -126,11 +156,15 @@ const engines: ConversionEngineItem[] = [1, 2, 3, 4].map((index) => ({
           ? "ri_td"
           : "other",
   devopsUrl: "https://dev.azure.com/siplan/motores",
+  devResponsible: null,
+  sourceDbType: null,
   engineStatus: index === 1 ? "maintenance" : "in_development",
   engineRequestedAt: new Date("2026-08-25T12:00:00Z"),
+  engineRequestedBy: null,
   engineRequestedByName: "Analista Mobile",
   engineNotes: "Observação longa sobre o desenvolvimento que precisa quebrar no celular.",
   queueStatus: "in_progress",
+  assignedTo: null,
   assignedToName: "Responsável pela conversão",
   priority: 2,
 }));
@@ -185,7 +219,7 @@ describe("Telas de conversão no mobile", () => {
   });
 
   it("empilha as etapas e cartões de atividades sem rolagem lateral no celular", () => {
-    render(<Conversion />);
+    renderWithProviders(<Conversion />);
 
     expect(screen.getByTestId("conversion-activities-page")).toHaveClass(
       "h-full",
@@ -253,7 +287,7 @@ describe("Telas de conversão no mobile", () => {
   });
 
   it("expande a etapa selecionada no filtro de status com transição suave", async () => {
-    render(<Conversion />);
+    renderWithProviders(<Conversion />);
 
     fireEvent.click(screen.getByLabelText("Filtrar atividades por status"));
     fireEvent.click(screen.getByRole("option", { name: "Em Andamento" }));
@@ -283,7 +317,7 @@ describe("Telas de conversão no mobile", () => {
   });
 
   it("mantem homologacoes e pendencias no topo com rolagem propria", () => {
-    render(<Conversion />);
+    renderWithProviders(<Conversion />);
 
     expect(screen.getByTestId("conversion-homologations-panel")).toHaveClass(
       "md:absolute",
@@ -300,7 +334,7 @@ describe("Telas de conversão no mobile", () => {
   });
 
   it("pagina motores em blocos de três e mantém os cartões fluidos", () => {
-    render(<ConversionEngines />);
+    renderWithProviders(<ConversionEngines />);
 
     expect(screen.getByTestId("conversion-engines-page")).toHaveClass(
       "min-w-0",
@@ -358,7 +392,7 @@ describe("Telas de conversão no mobile", () => {
   });
 
   it("filtra os motores pela especialidade e permite limpar a seleção", async () => {
-    render(<ConversionEngines />);
+    renderWithProviders(<ConversionEngines />);
 
     fireEvent.click(screen.getByLabelText("Filtrar motores por especialidade"));
     fireEvent.click(await screen.findByRole("option", { name: "Protesto" }));
@@ -377,7 +411,7 @@ describe("Telas de conversão no mobile", () => {
   });
 
   it("cadastra um motor manual pelo fluxo origem para conversão", async () => {
-    render(<ConversionEngines />);
+    renderWithProviders(<ConversionEngines />);
 
     fireEvent.click(screen.getByRole("button", { name: "Motor" }));
 
@@ -429,7 +463,7 @@ describe("Telas de conversão no mobile", () => {
   });
 
   it("troca o trajeto por nome ao cadastrar outra ferramenta", async () => {
-    render(<ConversionEngines />);
+    renderWithProviders(<ConversionEngines />);
 
     fireEvent.click(screen.getByRole("button", { name: "Motor" }));
 
@@ -468,7 +502,7 @@ describe("Telas de conversão no mobile", () => {
   });
 
   it("edita todos os dados do motor em um modal seguro para o viewport", async () => {
-    render(<ConversionEngines />);
+    renderWithProviders(<ConversionEngines />);
 
     fireEvent.click(screen.getAllByRole("button", { name: "Editar" })[0]);
 
@@ -516,7 +550,7 @@ describe("Telas de conversão no mobile", () => {
   });
 
   it("edita uma ferramenta sem exibir os campos de conversão", async () => {
-    render(<ConversionEngines />);
+    renderWithProviders(<ConversionEngines />);
 
     fireEvent.click(screen.getByRole("button", { name: "Próxima página de motores" }));
     fireEvent.click(screen.getByRole("button", { name: "Editar" }));
@@ -548,7 +582,7 @@ describe("Telas de conversão no mobile", () => {
   });
 
   it("exclui um motor somente depois da confirmação", async () => {
-    render(<ConversionEngines />);
+    renderWithProviders(<ConversionEngines />);
 
     fireEvent.click(screen.getAllByRole("button", { name: "Excluir" })[0]);
 

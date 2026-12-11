@@ -495,6 +495,8 @@ export default function MyDay() {
                     tasks={workspace.tasks}
                     events={unifiedAgendaEvents}
                     issues={data.issues}
+                    conversionQueueItems={data.conversionQueueItems}
+                    homologationItems={data.homologationItems}
                     projectPath={(project) => data.permissions.canOpenProjectDetails ? `/projects/${project.id}` : data.permissions.projectOverviewPath}
                     compact={compact}
                     canEditTask={workspace.permissions.canEditTask}

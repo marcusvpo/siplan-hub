@@ -69,29 +69,24 @@ flowchart TD
 
 ## 🛠️ 2. Configuração do Webhook no Supabase (Trigger & Banco)
 
-O webhook já foi criado e registrado no Supabase com sucesso através da migration:
+O webhook está registrado no Supabase através da migration `supabase/migrations/20261211015042_vector_store_webhook_vault.sql`:
 
-### 2.1. Trigger de Banco de Dados (`Database Webhook`)
+### 2.1. Trigger de Banco de Dados
 *   **Trigger Name:** `n8n_openai_vector_webhook_trigger`
 *   **Table:** `public.assistant_knowledge_versions`
-*   **Event:** `AFTER INSERT`
-*   **Target URL:** `http://n8n.siplan.com.br:5678/webhook/update-openai-vector-store`
-*   **Function:** `supabase_functions.http_request`
+*   **Event:** `AFTER INSERT`, `FOR EACH ROW`
+*   **Condição (WHEN):** `NEW.webhook_sync_status = 'syncing' AND (NEW.metadata ->> 'manual_sync') IS NULL`
+*   **Function:** `public.fn_dispatch_openai_vector_store_webhook()` (`SECURITY DEFINER`, `search_path = public, pg_temp`, `EXECUTE` revogado de `PUBLIC`/`anon`/`authenticated`, usa `net.http_post`)
+*   **Target URL:** `http://n8n.siplan.com.br:5678/webhook/update-openai-vector-store` (`POST`, timeout `30000 ms`)
+*   **Autenticação:** header `x-webhook-secret`, lido do Supabase Vault pelo nome `n8n_hub_webhook_secret` (mesma credencial n8n `"Siplan HUB - Webhook Secret"` compartilhada pelos webhooks de Conversão/Homologação e pelo sync do Backlog Comercial Orion). O valor nunca fica na definição do trigger nem em migrations.
+*   **Payload:** `{ type, table, schema, record, old_record }`; o workflow lê `webhookBody.record`.
+*   **Sem segredo no Vault:** o `INSERT` segue normalmente, o webhook não dispara e o Postgres registra um `WARNING`.
 
-### 2.2. SQL de Referência Aplicado no Supabase:
-```sql
--- Trigger automático no Supabase
-CREATE TRIGGER n8n_openai_vector_webhook_trigger
-  AFTER INSERT ON public.assistant_knowledge_versions
-  FOR EACH ROW
-  EXECUTE FUNCTION supabase_functions.http_request(
-    'http://n8n.siplan.com.br:5678/webhook/update-openai-vector-store',
-    'POST',
-    '{"Content-type":"application/json"}',
-    '{}',
-    '5000'
-  );
-```
+### 2.2. Rotação do Segredo
+Caso a credencial `"Siplan HUB - Webhook Secret"` seja rotacionada, atualize no mesmo momento:
+1. O segredo `n8n_hub_webhook_secret` no Supabase Vault (`vault.update_secret`) — não é necessário recriar o trigger nem as funções.
+2. A credencial Header Auth `"Siplan HUB - Webhook Secret"` no n8n.
+3. O arquivo DPAPI local do sync do Backlog Comercial Orion (reexecutando `install-scheduled-task.ps1`).
 
 ---
 

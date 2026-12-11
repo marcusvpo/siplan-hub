@@ -62,9 +62,13 @@ describe("responsividade das telas de Implantadores", () => {
   });
 
   it("empilha fila, contexto e parecer da homologação", () => {
+    const workspace = readFileSync(
+      resolve(process.cwd(), "src/components/conversion/HomologationWorkspace.tsx"),
+      "utf8",
+    );
     expect(homologation).toContain('data-testid="implantadores-homologation-mobile-layout"');
-    expect(homologation).toContain("flex-col overflow-y-auto lg:flex-row");
-    expect(homologation).toContain("max-h-[calc(100dvh-1rem)]");
+    expect(workspace).toContain("grid-cols-1 gap-4 lg:grid-cols-12");
+    expect(workspace).toContain("w-[calc(100vw-1rem)]");
     expect(layout).toContain('location.pathname === "/implantadores/homologation"');
   });
 

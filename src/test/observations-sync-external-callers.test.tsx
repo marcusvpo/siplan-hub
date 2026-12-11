@@ -1,5 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { act, renderHook } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ReactNode } from "react";
 import { createDefaultObservationsState } from "@/utils/default-project-observations";
 import { richTextToPlainText } from "@/lib/lexical";
 
@@ -58,8 +60,14 @@ vi.mock("@/integrations/supabase/client", () => ({
         eq: vi.fn().mockReturnThis(),
         order: vi.fn().mockResolvedValue({ data: [], error: null }),
         maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+        insert: vi.fn().mockResolvedValue({ error: null }),
       };
     }),
+    auth: {
+      getUser: vi.fn().mockResolvedValue({
+        data: { user: { id: "u-actor", email: "actor@siplan.com.br" } },
+      }),
+    },
     channel: vi.fn(() => ({
       on: vi.fn().mockReturnThis(),
       subscribe: vi.fn().mockReturnThis(),
@@ -183,7 +191,13 @@ describe("syncProjectObservationsInDb (concorrência otimista) e chamadores exte
     mockProjectRows.push(makeDbProjectRow("2026-11-23T11:00:00.000Z", "Ricardo Vieira"));
     mockUpdateOutcomes.push([{ id: "proj-ext-1" }]);
 
-    const { result } = renderHook(() => useConversionQueue());
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    );
+    const { result } = renderHook(() => useConversionQueue(), { wrapper });
 
     await act(async () => {
       const ok = await result.current.transferTo("queue-1", "u-luciane", "Luciane Lima", "proj-ext-1");

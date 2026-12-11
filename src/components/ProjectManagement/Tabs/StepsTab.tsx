@@ -27,6 +27,7 @@ import { EnvironmentScreenshots } from "@/components/ProjectManagement/Forms/Env
 import { OrionAdminSection } from "@/components/ProjectManagement/Forms/OrionAdminSection";
 import { ObservationsWithAI } from "@/components/ProjectManagement/Forms/ObservationsWithAI";
 import { CollapsibleFieldSection } from "@/components/ProjectManagement/Forms/CollapsibleFieldSection";
+import { isConversionQueueActiveStatus } from "@/utils/conversion-queue-status";
 import { InfraStageForm, AdherenceStageForm, EnvironmentStageForm, ConversionStageForm, ImplementationStageForm } from "../Forms/StageForms";
 import { Accordion } from "@/components/ui/accordion";
 import { Label } from "@/components/ui/label";
@@ -139,12 +140,11 @@ export function StepsTab({
 
   const stagesData = data.stages;
 
-  // Check if project is already in conversion queue
+  // Check if project is currently active in conversion queue (desacoplado de sentAt antigo)
   const conversionItem = getItemByProjectId(project.id);
-  const isInConversionQueue =
-    !!conversionItem ||
-    !!stagesData.conversion?.sentAt ||
-    !!project.stages?.conversion?.sentAt;
+  const isInConversionQueue = Boolean(
+    conversionItem && isConversionQueueActiveStatus(conversionItem.queueStatus),
+  );
 
   const isOrionTN =
     project.systemType === "Orion TN" ||

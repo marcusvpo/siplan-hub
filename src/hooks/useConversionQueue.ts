@@ -1,12 +1,15 @@
-import { useState, useCallback, useEffect, useMemo } from "react";
+import { useCallback, useMemo } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { activityLogger } from "@/services/activityLogger";
 import { syncProjectObservationsInDb } from "@/utils/project-observations-sync";
 import { format } from "date-fns";
 import { toast } from "sonner";
-import { resolveConversionQueueStatus } from "@/utils/conversion-queue-status";
+import {
+  isConversionQueueActiveStatus,
+  resolveConversionQueueStatus,
+} from "@/utils/conversion-queue-status";
 
-// Types based on actual database schema
 export interface ConversionQueueItem {
   id: string;
   projectId: string;
@@ -14,6 +17,10 @@ export interface ConversionQueueItem {
   ticketNumber?: string;
   systemType?: string;
   legacySystem?: string;
+  projectGlobalStatus?: string | null;
+  projectConversionStatus?: string | null;
+  implementationResponsible?: string | null;
+  implementationResponsibleId?: string | null;
   sentBy: string | null;
   sentByName: string;
   sentAt: Date;
@@ -27,6 +34,7 @@ export interface ConversionQueueItem {
   completedAt: Date | null;
   notes: string | null;
   engineStatus: string | null;
+  engineNotes?: string | null;
   deploymentDate: string | null;
   createdAt: Date;
   updatedAt: Date;
@@ -34,63 +42,85 @@ export interface ConversionQueueItem {
   homologationAnalystName?: string | null;
   homologationSentAt?: Date | null;
   homologationStatus?: string | null;
+  currentRoundId?: string | null;
+  currentRoundNumber?: number;
+  lastHomologationScope?: string | null;
 }
 
-interface ConversionKPIs {
+export interface ConversionKPIs {
   totalInQueue: number;
+  activeInQueue: number;
   pending: number;
   inProgress: number;
+  awaitingHomologation: number;
+  inHomologation: number;
+  homologationIssues: number;
   completed: number;
+  cancelled: number;
   myQueueCount: number;
 }
 
 interface UseConversionQueueOptions {
   userId?: string;
+  enabled?: boolean;
 }
 
-export function useConversionQueue(options: UseConversionQueueOptions = {}) {
-  const { userId } = options;
-  const [queue, setQueue] = useState<ConversionQueueItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+export const CONVERSION_QUEUE_QUERY_KEY = ["conversionQueue"] as const;
 
-  const fetchQueue = useCallback(async () => {
-    try {
-      setLoading(true);
+export function useConversionQueue(options: UseConversionQueueOptions = {}) {
+  const { userId, enabled = true } = options;
+  const queryClient = useQueryClient();
+
+  const {
+    data: queue = [],
+    isLoading: loading,
+    error: queryError,
+    refetch,
+  } = useQuery({
+    queryKey: CONVERSION_QUEUE_QUERY_KEY,
+    enabled,
+    staleTime: 30_000,
+    queryFn: async (): Promise<ConversionQueueItem[]> => {
       const { data, error } = await supabase
         .from("conversion_queue")
-        .select(`
+        .select(
+          `
           *,
           projects!inner (
             client_name,
             ticket_number,
             system_type,
             legacy_system,
+            global_status,
             conversion_status,
+            implementation_responsible,
+            implementation_responsible_id,
             implementation_phase1
           )
-        `)
+        `,
+        )
         .order("priority", { ascending: true })
         .order("sent_at", { ascending: true });
 
       if (error) throw error;
 
-
-      const items: ConversionQueueItem[] = (data || []).map((item: any) => ({
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      return (data || []).map((item: any): ConversionQueueItem => ({
         id: item.id,
         projectId: item.project_id,
         clientName: item.projects?.client_name,
         ticketNumber: item.projects?.ticket_number,
         systemType: item.projects?.system_type,
         legacySystem: item.projects?.legacy_system,
+        projectGlobalStatus: item.projects?.global_status ?? null,
+        projectConversionStatus: item.projects?.conversion_status ?? null,
+        implementationResponsible: item.projects?.implementation_responsible ?? null,
+        implementationResponsibleId: item.projects?.implementation_responsible_id ?? null,
         sentBy: item.sent_by,
         sentByName: item.sent_by_name,
         sentAt: new Date(item.sent_at),
-        queueStatus: resolveConversionQueueStatus(
-          item.queue_status,
-          item.projects?.conversion_status,
-        ),
-        priority: item.priority,
+        queueStatus: resolveConversionQueueStatus(item.queue_status),
+        priority: item.priority ?? 3,
         assignedTo: item.assigned_to,
         assignedToName: item.assigned_to_name,
         assignedAt: item.assigned_at ? new Date(item.assigned_at) : null,
@@ -101,36 +131,51 @@ export function useConversionQueue(options: UseConversionQueueOptions = {}) {
         completedAt: item.completed_at ? new Date(item.completed_at) : null,
         notes: item.notes,
         engineStatus: item.engine_status || null,
+        engineNotes: item.engine_notes || null,
         deploymentDate: (() => {
           try {
             const phase1 = item.projects?.implementation_phase1;
-            if (phase1 && typeof phase1 === 'object' && (phase1 as Record<string, unknown>).startDate) {
-              return (phase1 as Record<string, unknown>).startDate as string;
+            if (
+              phase1 &&
+              typeof phase1 === "object" &&
+              (phase1 as Record<string, unknown>).startDate
+            ) {
+              return String((phase1 as Record<string, unknown>).startDate);
             }
-          } catch { /* ignore parse errors */ }
+          } catch {
+            /* ignore */
+          }
           return null;
         })(),
         createdAt: new Date(item.created_at),
         updatedAt: new Date(item.updated_at),
         homologationAnalyst: item.homologation_analyst,
         homologationAnalystName: item.homologation_analyst_name,
-        homologationSentAt: item.homologation_sent_at ? new Date(item.homologation_sent_at) : null,
+        homologationSentAt: item.homologation_sent_at
+          ? new Date(item.homologation_sent_at)
+          : null,
         homologationStatus: item.homologation_status,
+        currentRoundId: item.current_round_id ?? null,
+        currentRoundNumber: item.current_round_number ?? 0,
+        lastHomologationScope: item.last_homologation_scope ?? null,
       }));
+    },
+  });
 
-      setQueue(items);
-      setError(null);
-    } catch (err) {
-      console.error("Error fetching conversion queue:", err);
-      setError("Erro ao carregar fila de conversão");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const error = queryError ? "Erro ao carregar fila de conversão" : null;
 
-  useEffect(() => {
-    fetchQueue();
-  }, [fetchQueue]);
+  const invalidateQueueAndProject = useCallback(
+    async (projectId?: string | null) => {
+      await queryClient.invalidateQueries({ queryKey: CONVERSION_QUEUE_QUERY_KEY });
+      queryClient.invalidateQueries({ queryKey: ["myDay"] });
+      if (projectId) {
+        queryClient.invalidateQueries({ queryKey: ["projectDetails", projectId] });
+        queryClient.invalidateQueries({ queryKey: ["projectsList"] });
+        queryClient.invalidateQueries({ queryKey: ["homologationEvents", projectId] });
+      }
+    },
+    [queryClient],
+  );
 
   // Computed queues
   const myQueue = useMemo(
@@ -141,13 +186,11 @@ export function useConversionQueue(options: UseConversionQueueOptions = {}) {
           item.queueStatus !== "done" &&
           item.queueStatus !== "cancelled" &&
           item.queueStatus !== "awaiting_homologation" &&
-          item.queueStatus !== "homologation"
+          item.queueStatus !== "homologation",
       ),
-    [queue, userId]
+    [queue, userId],
   );
 
-  // General queue: all active conversions (not done or cancelled)
-  // This allows all teams to see the full queue and track who is handling each conversion
   const generalQueue = useMemo(
     () =>
       queue.filter(
@@ -155,12 +198,11 @@ export function useConversionQueue(options: UseConversionQueueOptions = {}) {
           item.queueStatus !== "done" &&
           item.queueStatus !== "cancelled" &&
           item.queueStatus !== "awaiting_homologation" &&
-          item.queueStatus !== "homologation"
+          item.queueStatus !== "homologation",
       ),
-    [queue]
+    [queue],
   );
 
-  // Items in homologation - using queue_status field
   const homologationQueue = useMemo(
     () =>
       queue.filter(
@@ -168,24 +210,38 @@ export function useConversionQueue(options: UseConversionQueueOptions = {}) {
           item.queueStatus === "homologation" ||
           item.queueStatus === "awaiting_homologation" ||
           item.queueStatus === "homologation_issues" ||
-          (item.queueStatus === "done" && item.homologationStatus === "approved")
+          item.queueStatus === "approved" ||
+          (item.queueStatus === "done" && item.homologationStatus === "approved"),
       ),
-    [queue]
+    [queue],
   );
 
-  // KPIs
   const kpis: ConversionKPIs = useMemo(() => {
     const pending = queue.filter((i) => i.queueStatus === "pending").length;
-    const inProgress = queue.filter(
-      (i) => i.queueStatus === "in_progress"
+    const inProgress = queue.filter((i) => i.queueStatus === "in_progress").length;
+    const awaitingHomologation = queue.filter(
+      (i) => i.queueStatus === "awaiting_homologation",
+    ).length;
+    const inHomologation = queue.filter((i) => i.queueStatus === "homologation").length;
+    const homologationIssues = queue.filter(
+      (i) => i.queueStatus === "homologation_issues",
     ).length;
     const completed = queue.filter((i) => i.queueStatus === "done").length;
+    const cancelled = queue.filter((i) => i.queueStatus === "cancelled").length;
+    const activeInQueue = queue.filter((i) =>
+      isConversionQueueActiveStatus(i.queueStatus),
+    ).length;
 
     return {
       totalInQueue: queue.length,
+      activeInQueue,
       pending,
       inProgress,
+      awaitingHomologation,
+      inHomologation,
+      homologationIssues,
       completed,
+      cancelled,
       myQueueCount: myQueue.length,
     };
   }, [queue, myQueue]);
@@ -196,10 +252,9 @@ export function useConversionQueue(options: UseConversionQueueOptions = {}) {
       projectId: string,
       sentByName: string,
       sentBy?: string,
-      priority: number = 3
+      priority: number = 3,
     ) => {
       try {
-        // 1. Verifica se o projeto já está na fila de conversão
         const { data: existingQueueItem, error: selectError } = await supabase
           .from("conversion_queue")
           .select("id, queue_status, assigned_to, assigned_to_name")
@@ -208,22 +263,19 @@ export function useConversionQueue(options: UseConversionQueueOptions = {}) {
 
         if (selectError) throw selectError;
 
-        let shouldNotify = false;
+        const nowIso = new Date().toISOString();
 
         if (existingQueueItem) {
-          // Se já existe, preserva o status e responsável se em andamento, atualizando metadados/prioridade
           const updates: Record<string, unknown> = {
             priority,
             sent_by: sentBy || null,
             sent_by_name: sentByName,
-            updated_at: new Date().toISOString(),
+            updated_at: nowIso,
           };
 
-          // Se estiver cancelado, reabre como 'pending'
           if (existingQueueItem.queue_status === "cancelled") {
             updates.queue_status = "pending";
-            updates.sent_at = new Date().toISOString();
-            shouldNotify = true;
+            updates.sent_at = nowIso;
           }
 
           const { error: updateError } = await supabase
@@ -233,7 +285,6 @@ export function useConversionQueue(options: UseConversionQueueOptions = {}) {
 
           if (updateError) throw updateError;
         } else {
-          // Inserção atômica com upsert para prevenir race condition de cliques múltiplos
           const { error: insertError } = await supabase
             .from("conversion_queue")
             .upsert(
@@ -243,17 +294,14 @@ export function useConversionQueue(options: UseConversionQueueOptions = {}) {
                 sent_by_name: sentByName,
                 priority,
                 queue_status: "pending",
-                sent_at: new Date().toISOString(),
+                sent_at: nowIso,
               },
-              { onConflict: "project_id" }
+              { onConflict: "project_id" },
             );
 
           if (insertError) throw insertError;
-          shouldNotify = true;
         }
 
-        // 2. Garante que a tabela projects reflita conversion_sent_at e conversion_status
-        const nowIso = new Date().toISOString();
         const { error: projectError } = await supabase
           .from("projects")
           .update({
@@ -264,75 +312,55 @@ export function useConversionQueue(options: UseConversionQueueOptions = {}) {
           .eq("id", projectId);
 
         if (projectError) {
-          console.warn("Could not immediately update project conversion fields:", projectError);
+          console.warn(
+            "Could not immediately update project conversion fields:",
+            projectError,
+          );
         }
 
-        // 3. Notificação para a equipe de conversão (somente em novos envios ou reativações)
-        if (shouldNotify) {
-          const { data: projectData } = await supabase
-            .from("projects")
-            .select("client_name, ticket_number")
-            .eq("id", projectId)
-            .single();
-
-          const clientName = projectData?.client_name || "Cliente";
-          const ticketNumber = projectData?.ticket_number || "";
-
-          await supabase.from("notifications").insert({
-            team: "conversion",
-            project_id: projectId,
-            type: "new_demand",
-            title: "Nova conversão na fila",
-            message: `${clientName}${ticketNumber ? ` (#${ticketNumber})` : ""} foi enviado para a fila de conversão por ${sentByName}.`,
-            action_url: "/conversion/atividades",
-          });
-        }
-
-        await fetchQueue();
+        await invalidateQueueAndProject(projectId);
         return true;
       } catch (err) {
         console.error("Error sending to conversion:", err);
         return false;
       }
     },
-    [fetchQueue]
+    [invalidateQueueAndProject],
   );
 
-  // Assign to me - also updates the project's conversion responsible
+  // Assign to me
   const assignToMe = useCallback(
-    async (queueId: string, userId: string, userName: string, projectId: string) => {
+    async (queueId: string, targetUserId: string, userName: string, projectId: string) => {
       try {
-        // Update conversion queue
+        const nowIso = new Date().toISOString();
         const { error: queueError } = await supabase
           .from("conversion_queue")
           .update({
-            assigned_to: userId,
+            assigned_to: targetUserId,
             assigned_to_name: userName,
-            assigned_at: new Date().toISOString(),
+            assigned_at: nowIso,
             queue_status: "in_progress",
-            started_at: new Date().toISOString(),
+            started_at: nowIso,
+            updated_at: nowIso,
           })
           .eq("id", queueId);
 
         if (queueError) throw queueError;
 
-        // Also update the project's conversion responsible field
         const { error: projectError } = await supabase
           .from("projects")
           .update({
             conversion_responsible: userName,
-            conversion_start_date: new Date().toISOString(),
+            conversion_start_date: nowIso,
             conversion_status: "in-progress",
-            updated_at: new Date().toISOString(),
+            updated_at: nowIso,
           })
           .eq("id", projectId);
 
         if (projectError) {
           console.error("Error updating project responsible:", projectError);
-          // Don't fail the whole operation, just log it
         }
 
-        // Log the assignment action
         activityLogger.logConversionAction(
           "conversion_queue_assigned",
           projectId,
@@ -340,7 +368,6 @@ export function useConversionQueue(options: UseConversionQueueOptions = {}) {
           { assignedTo: userName, queueId },
         );
 
-        // Espelha automaticamente em Observações Gerais ao assumir conversão
         const today = format(new Date(), "dd/MM");
         void syncProjectObservationsInDb({
           projectId,
@@ -353,86 +380,143 @@ export function useConversionQueue(options: UseConversionQueueOptions = {}) {
           ],
         });
 
-        await fetchQueue();
+        await invalidateQueueAndProject(projectId);
         return true;
       } catch (err) {
         console.error("Error assigning:", err);
         return false;
       }
     },
-    [fetchQueue],
+    [invalidateQueueAndProject],
   );
 
-  // Transfer to another user
+  // Transfer to another user (sempre exige/resolve projectId, registra motivo e bloqueia auto-transferência)
   const transferTo = useCallback(
-    async (queueId: string, newUserId: string, newUserName: string, projectId?: string) => {
+    async (
+      queueId: string,
+      newUserId: string,
+      newUserName: string,
+      projectId?: string,
+      transferNotes?: string,
+    ) => {
       try {
+        const currentItem = queue.find((q) => q.id === queueId);
+        const resolvedProjectId = projectId || currentItem?.projectId;
+
+        if (currentItem?.assignedTo && currentItem.assignedTo === newUserId) {
+          toast.info("Este projeto já está atribuído a esse analista.");
+          return false;
+        }
+
+        const nowIso = new Date().toISOString();
+        const wasPending = currentItem?.queueStatus === "pending";
+        const trimmedNotes = transferNotes?.trim() || "";
+
+        const queueUpdates: Record<string, unknown> = {
+          assigned_to: newUserId,
+          assigned_to_name: newUserName,
+          assigned_at: nowIso,
+          updated_at: nowIso,
+        };
+
+        if (wasPending) {
+          queueUpdates.queue_status = "in_progress";
+          queueUpdates.started_at = nowIso;
+        }
+
         const { error } = await supabase
           .from("conversion_queue")
-          .update({
-            assigned_to: newUserId,
-            assigned_to_name: newUserName,
-            assigned_at: new Date().toISOString(),
-          })
+          .update(queueUpdates)
           .eq("id", queueId);
 
         if (error) throw error;
 
-        // Also update the project's conversion responsible if projectId is provided
-        if (projectId) {
+        const {
+          data: { user },
+        } = await supabase.auth.getUser();
+        const actorName =
+          user?.user_metadata?.full_name || user?.email || "Equipe de Conversão";
+
+        if (resolvedProjectId) {
+          const projectUpdate: Record<string, unknown> = {
+            conversion_responsible: newUserName,
+            updated_at: nowIso,
+          };
+          if (wasPending) {
+            projectUpdate.conversion_status = "in-progress";
+            projectUpdate.conversion_start_date = nowIso;
+          }
+
           const { error: projectError } = await supabase
             .from("projects")
-            .update({
-              conversion_responsible: newUserName,
-              updated_at: new Date().toISOString(),
-            })
-            .eq("id", projectId);
+            .update(projectUpdate)
+            .eq("id", resolvedProjectId);
 
           if (projectError) {
-            console.error("Error updating project responsible on transfer:", projectError);
+            console.error(
+              "Error updating project responsible on transfer:",
+              projectError,
+            );
           } else {
             const today = format(new Date(), "dd/MM");
             void syncProjectObservationsInDb({
-              projectId,
-              actorName: newUserName || "Equipe de Conversão",
+              projectId: resolvedProjectId,
+              actorName,
               explicitEvents: [
                 {
                   stageKey: "conversion",
-                  text: `${today} - Conversão transferida para ${newUserName}.`,
+                  text: `${today} - Conversão transferida para ${newUserName}${trimmedNotes ? ` (${trimmedNotes})` : ""}.`,
                 },
               ],
             });
           }
+
+          // Persiste motivo/histórico em homologation_events
+          if (user?.id) {
+            await supabase.from("homologation_events").insert({
+              project_id: resolvedProjectId,
+              queue_id: queueId,
+              from_status: currentItem?.queueStatus || "pending",
+              to_status: wasPending ? "in_progress" : currentItem?.queueStatus || "in_progress",
+              performed_by: user.id,
+              performed_by_name: actorName,
+              notes: trimmedNotes
+                ? `Conversão transferida para ${newUserName}. Motivo: ${trimmedNotes}`
+                : `Conversão transferida para ${newUserName}.`,
+              issues_count: 0,
+            });
+          }
         }
 
-        // Log the transfer action
         activityLogger.logConversionAction(
           "conversion_queue_transferred",
-          projectId || "",
+          resolvedProjectId || "",
           "",
-          { transferredTo: newUserName, queueId },
+          { transferredTo: newUserName, queueId, notes: trimmedNotes || undefined },
         );
 
-        await fetchQueue();
+        await invalidateQueueAndProject(resolvedProjectId);
         return true;
       } catch (err) {
         console.error("Error transferring:", err);
         return false;
       }
     },
-    [fetchQueue],
+    [invalidateQueueAndProject, queue],
   );
 
   // Update status
   const updateQueueStatus = useCallback(
     async (queueId: string, status: string) => {
       try {
+        const nowIso = new Date().toISOString();
         const updates: Record<string, unknown> = {
           queue_status: status,
+          updated_at: nowIso,
         };
 
         if (status === "done") {
-          updates.completed_at = new Date().toISOString();
+          updates.completed_at = nowIso;
         }
 
         const { error } = await supabase
@@ -442,41 +526,39 @@ export function useConversionQueue(options: UseConversionQueueOptions = {}) {
 
         if (error) throw error;
 
-        if (status === "done") {
-          const item = queue.find((q) => q.id === queueId);
-          if (item?.projectId) {
-            const nowIso = new Date().toISOString();
-            await supabase
-              .from("projects")
-              .update({
-                conversion_status: "done",
-                conversion_finished_at: nowIso,
-                updated_at: nowIso,
-              })
-              .eq("id", item.projectId);
+        const item = queue.find((q) => q.id === queueId);
 
-            const today = format(new Date(), "dd/MM");
-            void syncProjectObservationsInDb({
-              projectId: item.projectId,
-              actorName: item.assignedToName || "Equipe de Conversão",
-              explicitEvents: [
-                {
-                  stageKey: "conversion",
-                  text: `${today} - Conversão finalizada${item.assignedToName ? ` por ${item.assignedToName}` : ""} (/conversion/atividades).`,
-                },
-              ],
-            });
-          }
+        if (status === "done" && item?.projectId) {
+          await supabase
+            .from("projects")
+            .update({
+              conversion_status: "done",
+              conversion_finished_at: nowIso,
+              updated_at: nowIso,
+            })
+            .eq("id", item.projectId);
+
+          const today = format(new Date(), "dd/MM");
+          void syncProjectObservationsInDb({
+            projectId: item.projectId,
+            actorName: item.assignedToName || "Equipe de Conversão",
+            explicitEvents: [
+              {
+                stageKey: "conversion",
+                text: `${today} - Conversão finalizada${item.assignedToName ? ` por ${item.assignedToName}` : ""} (/conversion/atividades).`,
+              },
+            ],
+          });
         }
 
-        await fetchQueue();
+        await invalidateQueueAndProject(item?.projectId);
         return true;
       } catch (err) {
         console.error("Error updating status:", err);
         return false;
       }
     },
-    [fetchQueue, queue]
+    [invalidateQueueAndProject, queue],
   );
 
   // Update priority
@@ -485,18 +567,19 @@ export function useConversionQueue(options: UseConversionQueueOptions = {}) {
       try {
         const { error } = await supabase
           .from("conversion_queue")
-          .update({ priority })
+          .update({ priority, updated_at: new Date().toISOString() })
           .eq("id", queueId);
 
         if (error) throw error;
-        await fetchQueue();
+        const item = queue.find((q) => q.id === queueId);
+        await invalidateQueueAndProject(item?.projectId);
         return true;
       } catch (err) {
         console.error("Error updating priority:", err);
         return false;
       }
     },
-    [fetchQueue]
+    [invalidateQueueAndProject, queue],
   );
 
   // Update notes
@@ -505,86 +588,27 @@ export function useConversionQueue(options: UseConversionQueueOptions = {}) {
       try {
         const { error } = await supabase
           .from("conversion_queue")
-          .update({ notes })
+          .update({ notes, updated_at: new Date().toISOString() })
           .eq("id", queueId);
 
         if (error) throw error;
-        await fetchQueue();
+        const item = queue.find((q) => q.id === queueId);
+        await invalidateQueueAndProject(item?.projectId);
         return true;
       } catch (err) {
         console.error("Error updating notes:", err);
         return false;
       }
     },
-    [fetchQueue]
+    [invalidateQueueAndProject, queue],
   );
 
-  // Send to homologation
-  const sendToHomologation = useCallback(
-    async (
-      queueId: string,
-      projectId: string,
-      analystId?: string | null,
-      analystName?: string | null,
-      sentByName?: string
-    ) => {
-      try {
-        const {
-          data: { user },
-        } = await supabase.auth.getUser();
-
-        // Update conversion queue
-        const { error: queueError } = await supabase
-          .from("conversion_queue")
-          .update({
-            queue_status: "awaiting_homologation",
-            homologation_analyst: analystId || null,
-            homologation_analyst_name: analystName || null,
-            homologation_sent_at: new Date().toISOString(),
-            homologation_status: "pending",
-          })
-          .eq("id", queueId);
-
-        if (queueError) throw queueError;
-
-        // Log the action in homologation_events
-        const { error: logError } = await supabase
-          .from("homologation_events")
-          .insert({
-            project_id: projectId,
-            from_status: "in_progress",
-            to_status: "awaiting_homologation",
-            performed_by: user?.id || null,
-            performed_by_name: sentByName || "Analista de Conversão",
-            notes: analystName
-              ? `Enviado para homologação e atribuído ao implantador ${analystName}.`
-              : "Enviado para homologação (Fila em Aberto).",
-            issues_count: 0,
-          });
-
-        if (logError) {
-          console.error("Error creating homologation log event:", logError);
-        }
-
-        // Create notification for the implantador team or specific analyst removed by request
-
-
-        await fetchQueue();
-        return true;
-      } catch (err) {
-        console.error("Error sending to homologation:", err);
-        return false;
-      }
-    },
-    [fetchQueue]
-  );
-
-  // Approve homologation
+  // Approve homologation (finaliza fila)
   const approveHomologation = useCallback(
     async (queueId: string) => {
       return updateQueueStatus(queueId, "done");
     },
-    [updateQueueStatus]
+    [updateQueueStatus],
   );
 
   // Helper to get item by project ID
@@ -592,22 +616,22 @@ export function useConversionQueue(options: UseConversionQueueOptions = {}) {
     (projectId: string) => {
       return queue.find((item) => item.projectId === projectId);
     },
-    [queue]
+    [queue],
   );
 
   // Remove or unassign from queue
   const removeFromQueue = useCallback(
     async (queueId: string, projectId: string) => {
       try {
-        // Fetch current item to check if it's assigned
         const { data: queueItem } = await supabase
           .from("conversion_queue")
           .select("assigned_to, queue_status")
           .eq("id", queueId)
           .single();
 
+        const nowIso = new Date().toISOString();
+
         if (queueItem && queueItem.assigned_to) {
-          // If assigned, we return it to the Pending state (unassign)
           const { error: queueError } = await supabase
             .from("conversion_queue")
             .update({
@@ -616,18 +640,18 @@ export function useConversionQueue(options: UseConversionQueueOptions = {}) {
               assigned_at: null,
               started_at: null,
               queue_status: "pending",
+              updated_at: nowIso,
             })
             .eq("id", queueId);
 
           if (queueError) throw queueError;
 
-          // Update project to remove the responsible person but keep it in-progress
           const { error: projectError } = await supabase
             .from("projects")
             .update({
               conversion_responsible: null,
               conversion_start_date: null,
-              updated_at: new Date().toISOString(),
+              updated_at: nowIso,
             })
             .eq("id", projectId);
 
@@ -639,14 +663,13 @@ export function useConversionQueue(options: UseConversionQueueOptions = {}) {
             "conversion_queue_unassigned",
             projectId,
             "",
-            { queueId }
+            { queueId },
           );
 
-          await fetchQueue();
-          toast.success("Conversão devolvida para a fila de Pendentes");
+          await invalidateQueueAndProject(projectId);
+          toast.success("Conversão devolvida para a fila de Aguardando");
           return true;
         } else {
-          // If not assigned, delete completely from queue
           const { error: deleteError } = await supabase
             .from("conversion_queue")
             .delete()
@@ -654,7 +677,6 @@ export function useConversionQueue(options: UseConversionQueueOptions = {}) {
 
           if (deleteError) throw deleteError;
 
-          // Update project to reset conversion state
           const { error: projectError } = await supabase
             .from("projects")
             .update({
@@ -662,7 +684,7 @@ export function useConversionQueue(options: UseConversionQueueOptions = {}) {
               conversion_status: "todo",
               conversion_responsible: null,
               conversion_start_date: null,
-              updated_at: new Date().toISOString(),
+              updated_at: nowIso,
             })
             .eq("id", projectId);
 
@@ -674,10 +696,10 @@ export function useConversionQueue(options: UseConversionQueueOptions = {}) {
             "conversion_queue_removed",
             projectId,
             "",
-            { queueId }
+            { queueId },
           );
 
-          await fetchQueue();
+          await invalidateQueueAndProject(projectId);
           toast.success("Removido da fila com sucesso");
           return true;
         }
@@ -687,7 +709,7 @@ export function useConversionQueue(options: UseConversionQueueOptions = {}) {
         return false;
       }
     },
-    [fetchQueue]
+    [invalidateQueueAndProject],
   );
 
   return {
@@ -705,9 +727,8 @@ export function useConversionQueue(options: UseConversionQueueOptions = {}) {
     updateQueueStatus,
     updatePriority,
     updateNotes,
-    sendToHomologation,
     approveHomologation,
     getItemByProjectId,
-    refetch: fetchQueue,
+    refetch,
   };
 }

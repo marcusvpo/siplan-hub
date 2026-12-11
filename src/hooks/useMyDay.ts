@@ -28,6 +28,18 @@ export interface MyDayConversionIssue {
   updatedAt: Date;
 }
 
+export interface MyDayConversionQueueAction {
+  id: string;
+  projectId: string;
+  clientName: string;
+  queueStatus: string;
+  priority: number;
+  roundNumber: number;
+  updatedAt: Date;
+  kind: "conversion_queue" | "homologation";
+  path: string;
+}
+
 export interface MyDayShortcut {
   label: string;
   description: string;
@@ -80,6 +92,7 @@ export function useMyDay() {
 
   const canOpenProjectDetails = isAdmin || hasPermission("projects", "view");
   const canViewConversion = isAdmin || hasPermission("conversion_home", "view");
+  const canViewHomologation = isAdmin || hasPermission("conversion_homologation", "view");
   const canViewAppointments = isAdmin || hasPermission("cs_cx_agendamentos", "view");
   const canViewCalendar = isAdmin || hasPermission("calendar_projects", "view");
   const canRegisterHours = isAdmin || hasPermission("sd_time_entries", "view");
@@ -223,6 +236,88 @@ export function useMyDay() {
     refetchOnWindowFocus: true,
   });
 
+  const conversionQueueActionsQuery = useQuery({
+    queryKey: ["my-day", "conversion-queue-actions", userId, canViewConversion, canViewHomologation],
+    enabled: Boolean(userId && (canViewConversion || canViewHomologation)),
+    queryFn: async (): Promise<{
+      conversionItems: MyDayConversionQueueAction[];
+      homologationItems: MyDayConversionQueueAction[];
+    }> => {
+      const { data, error } = await db
+        .from("conversion_queue")
+        .select(
+          `
+          id, project_id, queue_status, priority, assigned_to, homologation_analyst, current_round_number, updated_at,
+          projects!inner (client_name)
+        `,
+        )
+        .in("queue_status", [
+          "pending",
+          "in_progress",
+          "homologation_issues",
+          "awaiting_homologation",
+          "homologation",
+        ])
+        .order("priority", { ascending: true })
+        .order("updated_at", { ascending: false })
+        .limit(40);
+
+      if (error) throw error;
+
+      const conversionItems: MyDayConversionQueueAction[] = [];
+      const homologationItems: MyDayConversionQueueAction[] = [];
+
+      for (const row of (data ?? []) as any[]) {
+        const clientName = row.projects?.client_name ?? "Cartório";
+        const updatedAt = new Date(row.updated_at);
+        const roundNumber = row.current_round_number ?? 0;
+
+        if (
+          canViewConversion &&
+          (row.queue_status === "homologation_issues" ||
+            (row.assigned_to === userId &&
+              (row.queue_status === "in_progress" || row.queue_status === "pending")))
+        ) {
+          conversionItems.push({
+            id: row.id,
+            projectId: row.project_id,
+            clientName,
+            queueStatus: row.queue_status,
+            priority: row.priority ?? 3,
+            roundNumber,
+            updatedAt,
+            kind: "conversion_queue",
+            path: `/conversion/atividades?projectId=${row.project_id}`,
+          });
+        }
+
+        if (
+          canViewHomologation &&
+          (row.queue_status === "awaiting_homologation" ||
+            (row.queue_status === "homologation" && row.homologation_analyst === userId)) &&
+          (!row.homologation_analyst || row.homologation_analyst === userId)
+        ) {
+          homologationItems.push({
+            id: row.id,
+            projectId: row.project_id,
+            clientName,
+            queueStatus: row.queue_status,
+            priority: row.priority ?? 3,
+            roundNumber,
+            updatedAt,
+            kind: "homologation",
+            path: `/implantadores/homologation?projectId=${row.project_id}`,
+          });
+        }
+      }
+
+      return { conversionItems, homologationItems };
+    },
+    staleTime: 60_000,
+    refetchInterval: 120_000,
+    refetchOnWindowFocus: true,
+  });
+
   const csCxAppointmentsQuery = useQuery({
     queryKey: ["my-day", "cs-cx-appointments", userId],
     enabled: Boolean(userId && canViewAppointments),
@@ -273,6 +368,8 @@ export function useMyDay() {
   });
 
   const issues = issuesQuery.data ?? [];
+  const conversionQueueItems = conversionQueueActionsQuery.data?.conversionItems ?? [];
+  const homologationItems = conversionQueueActionsQuery.data?.homologationItems ?? [];
   const implementationEvents = useMemo(
     () =>
       canViewCalendar
@@ -299,6 +396,8 @@ export function useMyDay() {
     myProjects,
     portfolioProjects,
     issues,
+    conversionQueueItems,
+    homologationItems,
     agendaEvents,
     digest,
     hasCopilotAccess,

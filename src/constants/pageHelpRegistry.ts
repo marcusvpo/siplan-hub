@@ -1384,88 +1384,65 @@ export const pageHelpData: PageHelpInfo[] = [
     ],
     quickLinks: [
       { label: "Gestão de Atividades", path: "/conversion/atividades" },
-      { label: "Motores & Scripts", path: "/conversion/engines" },
-      { label: "Fila de Bancos", path: "/conversion/queue" },
+      { label: "Motores & Ferramentas", path: "/conversion/engines" },
+      { label: "Homologação", path: "/implantadores/homologation" },
     ],
   },
   {
     route: "/conversion/atividades",
     title: "Gestão de Atividades de Conversão",
-    subtitle: "Controle de Tarefas e Etapas de Migração",
+    subtitle: "Fila de Migração, Rodadas de Homologação e Pendências",
     moduleName: "Conversão",
     icon: ListChecks,
     description:
-      "Painel de controle da fila de conversão e homologação por cartório, sincronizado com o status da etapa de Conversão de Dados de cada projeto.",
+      "Painel central da equipe de conversão para gerenciar a fila de migração, enviar e reenviar rodadas de homologação (com escopo, credenciais e links externos) e acompanhar pendências pós-GoLive de forma desacoplada do encerramento do projeto.",
     keyFeatures: [
-      "Quadro por status: pendente, em andamento, homologação, inconsistências e concluído",
-      "Conclusão sincronizada automaticamente com a etapa de Conversão de Dados do projeto",
-      "Atribuição de responsabilidade por analista de conversão",
+      "Quadro Kanban responsivo por status com indicador de motor compatível e projetos finalizados com conversão ativa",
+      "Envio e reenvio de rodadas de homologação em 1 passo com links SharePoint/OneDrive e controle de apontamentos corrigidos",
+      "Aba de Pendências & Complementos para projetos ativos ou já finalizados (Pós-GoLive, Perna Pendente, Complemento)",
     ],
     steps: [
       {
         stepNumber: 1,
-        title: "Selecione a Tarefa",
-        description: "Localize o cartório e a etapa da migração a ser executada.",
+        title: "Assuma ou Atualize a Conversão",
+        description: "Localize o cartório na fila, assuma a atividade ou transfira para outro analista com registro de motivo.",
         icon: Search,
       },
       {
         stepNumber: 2,
-        title: "Atualize o Status",
+        title: "Envie a Rodada para Homologação",
         description:
-          "Atualize a atividade durante a execução. Ao finalizar a etapa de Conversão de Dados no projeto, o item será exibido em Concluídos.",
+          "Informe escopo, OS Ellevo, portal, credenciais temporárias e links da base convertida. Em caso de devolução, reenvie a Rodada #N+1 marcando os itens corrigidos.",
         icon: CheckCircle2,
       },
     ],
   },
   {
     route: "/conversion/engines",
-    title: "Motores e Scripts de Conversão",
-    subtitle: "Regras de De-Para e Transformação",
+    title: "Motores e Ferramentas de Conversão",
+    subtitle: "Demandas da Fila e Catálogo de Motores",
     moduleName: "Conversão",
     icon: Cog,
     description:
-      "Biblioteca de scripts SQL/Python e motores de migração estruturados por software de origem (ex: de-para de tabelas de livros, atos, cadastros e financeiros).",
+      "Central de demandas de criação de conversores vindas da fila e catálogo de motores e ferramentas auxiliares, com responsável técnico (dev), tipo de banco de origem, repositório DevOps e contagem de projetos atendidos.",
     keyFeatures: [
-      "Cadastro de motores por fornecedor legado",
-      "Mapeamento flexível de tabelas e campos correspondentes",
-      "Histórico de revisões dos scripts de migração",
+      "Visões separadas para Demandas da Fila e Catálogo de Motores & Ferramentas",
+      "Registro de Dev Responsável, Banco de Dados de Origem, especialidade e link do DevOps",
+      "Alteração rápida de status com notificação automática ao solicitante quando o motor é finalizado",
     ],
     steps: [
       {
         stepNumber: 1,
-        title: "Escolha o Sistema de Origem",
-        description: "Selecione o fornecedor do sistema legado do cartório.",
+        title: "Acompanhe Demandas ou Busque no Catálogo",
+        description: "Filtre por demandas da fila, status, especialidade ou sistema de origem/destino.",
         icon: Cog,
       },
       {
         stepNumber: 2,
-        title: "Edite as Regras de De-Para",
+        title: "Atualize o Status do Motor",
         description:
-          "Ajuste os relacionamentos de colunas para garantir a integridade da carga.",
+          "Ao concluir o desenvolvimento, marque o motor como Finalizado para notificar automaticamente a equipe de conversão.",
         icon: FileEdit,
-      },
-    ],
-  },
-  {
-    route: "/conversion/queue",
-    title: "Fila de Bancos de Dados",
-    subtitle: "Status de Recebimento e Processamento",
-    moduleName: "Conversão",
-    icon: Database,
-    description:
-      "Fila em tempo real dos backups recebidos dos cartórios. Acompanhe a restauração, auditoria de integridade, testes de carga e liberação para homologação.",
-    keyFeatures: [
-      "Status do banco (Recebido, Em Análise, Convertido, Em Homologação, Aprovado)",
-      "Registro de tamanho do acervo e contagem total de atos",
-      "Vínculo direto com a ficha do projeto de implantação",
-    ],
-    steps: [
-      {
-        stepNumber: 1,
-        title: "Confira o Status do Banco",
-        description:
-          "Verifique em qual fase do pipeline o backup do cartório se encontra.",
-        icon: Database,
       },
     ],
   },
@@ -1898,29 +1875,29 @@ export const pageHelpData: PageHelpInfo[] = [
   {
     route: "/implantadores/homologation",
     title: "Homologação de Conversões",
-    subtitle: "Validação Conjunta de Dados Convertidos",
+    subtitle: "Validação em Rodadas de Bases Convertidas",
     moduleName: "Implantadores",
     icon: ClipboardList,
     description:
-      "Tela de conferência e homologação dos dados convertidos junto ao tabelião/escreventes. Permite auditar saldos de caixa, quantitativo de livros e colher aceite formal.",
+      "Workspace de validação das bases convertidas enviadas pela Conversão. Permite assumir rodadas da Fila Geral, consultar portal, credenciais e links externos, redigir parecer com prints inline (Ctrl+V), registrar apontamentos por rotina e emitir veredito total, parcial ou com inconsistências.",
     keyFeatures: [
-      "Checklist de conferência de saldos, atos e pessoas",
-      "Registro de inconsistências encontradas para ajuste pela equipe de conversão",
-      "Emissão de Termo de Aceite de Carga de Dados",
+      "Abas Minha Fila, Fila Geral (com botão Assumir/Devolver) e Devolvidas & Histórico",
+      "Editor WYSIWYG com colagem de prints (Ctrl+V), apontamentos estruturados por rotina e anexos .docx/.pdf ou links",
+      "Vereditos integrados: Aprovar Total, Aprovar Parcialmente (com escopo e manutenção de ambiente) ou Devolver com Inconsistências",
     ],
     steps: [
       {
         stepNumber: 1,
-        title: "Confira as Amostras de Atos",
+        title: "Assuma uma Rodada na Fila Geral",
         description:
-          "Verifique com a equipe do cartório os registros amostrais convertidos.",
+          "Acesse a Fila Geral e clique em Assumir Homologação para iniciar a validação (ou devolva à fila se necessário).",
         icon: ClipboardList,
       },
       {
         stepNumber: 2,
-        title: "Registre Inconsistências ou Aceite",
+        title: "Emita o Parecer da Rodada",
         description:
-          "Caso haja divergências, liste os ajustes necessários ou conclua a homologação.",
+          "Utilize o editor WYSIWYG, adicione apontamentos por rotina ou anexos e envie o veredito para notificar automaticamente a equipe de Conversão.",
         icon: CheckCircle2,
       },
     ],

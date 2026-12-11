@@ -1,11 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { resolveConversionQueueStatus } from "@/utils/conversion-queue-status";
+import {
+  formatDateOnlyPtBr,
+  getConversionQueueStatusMeta,
+  isProjectClosedWithActiveConversion,
+  normalizeProjectHomologationStatus,
+  resolveConversionQueueStatus,
+} from "@/utils/conversion-queue-status";
 
-describe("status da fila de conversão", () => {
-  it.each(["pending", "in_progress", "awaiting_homologation", "homologation_issues"])(
-    "trata a etapa finalizada como concluída mesmo com a fila em %s",
+describe("status da fila de conversão (desacoplada do projeto)", () => {
+  it.each(["pending", "in_progress", "awaiting_homologation", "homologation", "homologation_issues"])(
+    "preserva o status %s da fila mesmo quando projects.conversion_status é done",
     (queueStatus) => {
-      expect(resolveConversionQueueStatus(queueStatus, "done")).toBe("done");
+      expect(resolveConversionQueueStatus(queueStatus, "done")).toBe(queueStatus);
     },
   );
 
@@ -14,11 +20,41 @@ describe("status da fila de conversão", () => {
     ["in_progress", "in-progress"],
     ["awaiting_homologation", "in-progress"],
     ["homologation_issues", "blocked"],
+    ["done", "done"],
+    ["cancelled", "todo"],
   ])("preserva o estado específico %s enquanto o projeto está %s", (queueStatus, projectStatus) => {
     expect(resolveConversionQueueStatus(queueStatus, projectStatus)).toBe(queueStatus);
   });
 
-  it("usa pendente como fallback para registros antigos sem status de fila", () => {
+  it("usa pending como fallback para registros sem status ou desconhecidos", () => {
     expect(resolveConversionQueueStatus(null, "in-progress")).toBe("pending");
+    expect(resolveConversionQueueStatus(undefined, "done")).toBe("pending");
+  });
+
+  it("identifica projetos finalizados com conversão ainda ativa", () => {
+    expect(isProjectClosedWithActiveConversion("done", "in-progress", "in_progress")).toBe(true);
+    expect(isProjectClosedWithActiveConversion("in-progress", "done", "homologation_issues")).toBe(true);
+    expect(isProjectClosedWithActiveConversion("done", "done", "done")).toBe(false);
+    expect(isProjectClosedWithActiveConversion("done", "done", "cancelled")).toBe(false);
+  });
+
+  it("mapeia status de homologação canônicos e legados", () => {
+    expect(normalizeProjectHomologationStatus("Adequado")).toBe("Adequado");
+    expect(normalizeProjectHomologationStatus("approved")).toBe("Adequado");
+    expect(normalizeProjectHomologationStatus("Parcialmente Adequado")).toBe("Parcialmente Adequado");
+    expect(normalizeProjectHomologationStatus("partially_approved")).toBe("Parcialmente Adequado");
+    expect(normalizeProjectHomologationStatus("with_issues")).toBe("Inadequado");
+    expect(normalizeProjectHomologationStatus("Aguardando Adequação")).toBe("Aguardando Adequação");
+  });
+
+  it("retorna metadados de aprovação parcial quando homologation_issues tem homologationStatus partially_approved", () => {
+    const meta = getConversionQueueStatusMeta("homologation_issues", "partially_approved");
+    expect(meta.label).toBe("Parcialmente Aprovada");
+  });
+
+  it("formata YYYY-MM-DD sem deslocamento de fuso horário", () => {
+    expect(formatDateOnlyPtBr("2026-09-15")).toBe("15/09/2026");
+    expect(formatDateOnlyPtBr("2026-01-01")).toBe("01/01/2026");
+    expect(formatDateOnlyPtBr(null)).toBe("—");
   });
 });

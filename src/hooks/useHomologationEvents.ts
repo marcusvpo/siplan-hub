@@ -1,10 +1,13 @@
-import { useState, useCallback, useEffect } from "react";
+import { useCallback } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 
 export interface HomologationEvent {
   id: string;
   projectId: string;
+  queueId: string | null;
+  roundId: string | null;
   timestamp: Date;
   fromStatus: string;
   toStatus: string;
@@ -17,6 +20,8 @@ export interface HomologationEvent {
 interface RawEvent {
   id: string;
   project_id: string;
+  queue_id?: string | null;
+  round_id?: string | null;
   timestamp: string;
   from_status: string;
   to_status: string;
@@ -30,6 +35,8 @@ function mapEvent(raw: RawEvent): HomologationEvent {
   return {
     id: raw.id,
     projectId: raw.project_id,
+    queueId: raw.queue_id ?? null,
+    roundId: raw.round_id ?? null,
     timestamp: new Date(raw.timestamp),
     fromStatus: raw.from_status,
     toStatus: raw.to_status,
@@ -41,13 +48,17 @@ function mapEvent(raw: RawEvent): HomologationEvent {
 }
 
 export function useHomologationEvents(projectId: string | null) {
-  const [events, setEvents] = useState<HomologationEvent[]>([]);
-  const [loading, setLoading] = useState(false);
+  const queryClient = useQueryClient();
 
-  const fetchEvents = useCallback(async () => {
-    if (!projectId) return;
-    setLoading(true);
-    try {
+  const {
+    data: events = [],
+    isLoading: loading,
+    refetch,
+  } = useQuery({
+    queryKey: ["homologationEvents", projectId],
+    enabled: Boolean(projectId),
+    queryFn: async (): Promise<HomologationEvent[]> => {
+      if (!projectId) return [];
       const { data, error } = await supabase
         .from("homologation_events")
         .select("*")
@@ -55,17 +66,9 @@ export function useHomologationEvents(projectId: string | null) {
         .order("timestamp", { ascending: false });
 
       if (error) throw error;
-      setEvents((data || []).map(mapEvent));
-    } catch (err) {
-      console.error("Error fetching homologation events:", err);
-    } finally {
-      setLoading(false);
-    }
-  }, [projectId]);
-
-  useEffect(() => {
-    fetchEvents();
-  }, [fetchEvents]);
+      return (data || []).map((row) => mapEvent(row as RawEvent));
+    },
+  });
 
   const logEvent = useCallback(
     async (params: {
@@ -74,6 +77,8 @@ export function useHomologationEvents(projectId: string | null) {
       notes: string | null;
       issuesCount?: number;
       performedByName: string;
+      queueId?: string | null;
+      roundId?: string | null;
     }) => {
       if (!projectId) return null;
 
@@ -86,6 +91,8 @@ export function useHomologationEvents(projectId: string | null) {
           .from("homologation_events")
           .insert({
             project_id: projectId,
+            queue_id: params.queueId ?? null,
+            round_id: params.roundId ?? null,
             from_status: params.fromStatus,
             to_status: params.toStatus,
             performed_by: user?.id || null,
@@ -97,8 +104,8 @@ export function useHomologationEvents(projectId: string | null) {
           .single();
 
         if (error) throw error;
-        const newEvent = mapEvent(data);
-        setEvents((prev) => [newEvent, ...prev]);
+        const newEvent = mapEvent(data as RawEvent);
+        queryClient.invalidateQueries({ queryKey: ["homologationEvents", projectId] });
         return newEvent;
       } catch (err) {
         console.error("Error logging homologation event:", err);
@@ -106,13 +113,13 @@ export function useHomologationEvents(projectId: string | null) {
         return null;
       }
     },
-    [projectId],
+    [projectId, queryClient],
   );
 
   return {
-    events,
-    loading,
+    events: projectId ? events : [],
+    loading: projectId ? loading : false,
     logEvent,
-    refetch: fetchEvents,
+    refetch,
   };
 }

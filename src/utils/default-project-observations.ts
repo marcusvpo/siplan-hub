@@ -440,7 +440,15 @@ function buildConversionInlineNodes(project?: Partial<ProjectV2> | null): {
   }
 
   // Sub-item Homologação
-  const homStatus = conversion.homologationStatus;
+  const rawHomStatus = conversion.homologationStatus;
+  const homStatus =
+    rawHomStatus === ("approved" as string)
+      ? "Adequado"
+      : rawHomStatus === ("with_issues" as string)
+        ? "Inadequado"
+        : rawHomStatus === ("partially_approved" as string)
+          ? "Parcialmente Adequado"
+          : rawHomStatus;
   const homDone = Boolean(conversion.homologationComplete || homStatus === "Adequado");
   const homDate = formatShortDate(conversion.homologationDate || conversion.homologationFinishedAt);
   const explicitHomResp = conversion.homologationResponsible?.trim() || "";
