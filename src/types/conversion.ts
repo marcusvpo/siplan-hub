@@ -4,12 +4,23 @@ export type QueueStatus =
   | 'pending' 
   | 'in_progress' 
   | 'awaiting_homologation' 
+  | 'homologation'
   | 'homologation_issues' 
   | 'approved' 
   | 'done' 
   | 'cancelled';
 
-export type HomologationStatus = 'pending' | 'in_review' | 'approved' | 'issues_found';
+export type HomologationStatus =
+  | 'pending'
+  | 'in_review'
+  | 'approved'
+  | 'partially_approved'
+  | 'issues_found';
+
+export type ConversionIssueKind =
+  | 'post_golive'
+  | 'pending_leg'
+  | 'homologation_followup';
 export type NotificationCategory = 'operational' | 'changelog';
 export type NotificationPriority = 'low' | 'normal' | 'high' | 'urgent';
 export type NotificationStage = 
@@ -31,7 +42,12 @@ export type NotificationType =
   | 'client_response' 
   | 'conversion_complete' 
   | 'homologation_approved' 
-  | 'homologation_issues' 
+  | 'homologation_issues'
+  | 'conversion_homologation_sent'
+  | 'conversion_homologation_resent'
+  | 'conversion_homologation_issues'
+  | 'conversion_homologation_approved'
+  | 'engine_ready' 
   | 'mention'
   | 'task_completed'
   | 'schedule_changed'

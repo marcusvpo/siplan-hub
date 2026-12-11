@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import DOMPurify from "dompurify";
 import {
   Dialog,
   DialogContent,
@@ -161,10 +162,10 @@ export function ConversionPostDrawer({
                           </span>
                           <Badge variant="outline" className={cn(
                             "text-[9px] font-bold px-1.5 py-0 uppercase border",
-                            isApproved && "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/20 dark:text-emerald-450",
-                            isIssues && "bg-red-50 text-red-700 border-red-200 dark:bg-red-950/20 dark:text-red-450",
-                            isAwaiting && "bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/20 dark:text-indigo-450",
-                            isStarting && "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/20 dark:text-rose-450"
+                            isApproved && "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/20 dark:text-emerald-400",
+                            isIssues && "bg-red-50 text-red-700 border-red-200 dark:bg-red-950/20 dark:text-red-400",
+                            isAwaiting && "bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/20 dark:text-indigo-400",
+                            isStarting && "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/20 dark:text-rose-400"
                           )}>
                             {event.toStatus}
                           </Badge>
@@ -184,7 +185,7 @@ export function ConversionPostDrawer({
                       {event.notes && (
                         <div
                           className="text-xs border rounded-lg p-3 bg-muted/20 dark:bg-muted/10 prose dark:prose-invert max-w-none break-words overflow-x-auto mt-2 shadow-sm"
-                          dangerouslySetInnerHTML={{ __html: event.notes }}
+                          dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(event.notes) }}
                         />
                       )}
                     </div>

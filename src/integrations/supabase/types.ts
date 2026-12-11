@@ -17,6 +17,8 @@ export type ConversionEngineRow = {
   specialty: "tn_rc" | "protest" | "ri_td" | "other" | null;
   devops_url: string | null;
   notes: string | null;
+  dev_responsible: string | null;
+  source_db_type: string | null;
   status: "in_development" | "maintenance" | "finished";
   created_by: string | null;
   created_by_name: string | null;
@@ -35,6 +37,8 @@ export type ConversionEngineInsert = {
   specialty?: "tn_rc" | "protest" | "ri_td" | "other" | null;
   devops_url?: string | null;
   notes?: string | null;
+  dev_responsible?: string | null;
+  source_db_type?: string | null;
   status?: "in_development" | "maintenance" | "finished";
   created_by?: string | null;
   created_by_name?: string | null;
@@ -43,6 +47,216 @@ export type ConversionEngineInsert = {
 };
 
 export type ConversionEngineUpdate = Partial<ConversionEngineInsert>;
+
+export type ConversionHomologationRoundStatus =
+  | "awaiting_homologation"
+  | "in_review"
+  | "returned_issues"
+  | "partially_approved"
+  | "approved";
+
+export type ConversionHomologationRoundRow = {
+  id: string;
+  queue_id: string;
+  project_id: string;
+  round_number: number;
+  scope_label: string;
+  status: ConversionHomologationRoundStatus;
+  portal_url: string | null;
+  legacy_system: string | null;
+  homologation_username: string | null;
+  homologation_password: string | null;
+  include_credentials_in_email: boolean;
+  ellevo_os_number: string | null;
+  delivery_notes: string | null;
+  assigned_analyst_id: string | null;
+  assigned_analyst_name: string | null;
+  sent_by: string | null;
+  sent_by_name: string;
+  sent_at: string;
+  started_at: string | null;
+  reviewed_by: string | null;
+  reviewed_by_name: string | null;
+  reviewed_at: string | null;
+  review_summary_html: string | null;
+  review_summary_text: string | null;
+  keep_environment_active: boolean;
+  approved_scope_notes: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+// Escrita somente via RPC (create_homologation_round / submit_homologation_verdict).
+export type ConversionHomologationRoundInsert = Partial<ConversionHomologationRoundRow> & {
+  queue_id: string;
+  project_id: string;
+  round_number: number;
+  sent_by_name: string;
+};
+
+export type ConversionHomologationRoundUpdate = Partial<ConversionHomologationRoundRow>;
+
+export type ConversionRoundItemStatus = "pending" | "fixed" | "validated";
+
+export type ConversionRoundItemRow = {
+  id: string;
+  round_id: string;
+  project_id: string;
+  routine_name: string | null;
+  description: string;
+  status: ConversionRoundItemStatus;
+  evidence_urls: string[];
+  resolution_note: string | null;
+  resolved_by: string | null;
+  resolved_by_name: string | null;
+  resolved_at: string | null;
+  created_by: string | null;
+  created_by_name: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ConversionRoundItemInsert = {
+  id?: string;
+  round_id: string;
+  project_id: string;
+  routine_name?: string | null;
+  description: string;
+  status?: ConversionRoundItemStatus;
+  evidence_urls?: string[];
+  resolution_note?: string | null;
+  resolved_by?: string | null;
+  resolved_by_name?: string | null;
+  resolved_at?: string | null;
+  created_by?: string | null;
+  created_by_name?: string | null;
+  created_at?: string;
+  updated_at?: string;
+};
+
+export type ConversionRoundItemUpdate = Partial<ConversionRoundItemInsert>;
+
+export type ConversionArtifactKind =
+  | "legacy_backup_link"
+  | "converted_base_link"
+  | "inconsistencies_doc"
+  | "evidence_link"
+  | "other";
+
+export type ConversionArtifactRow = {
+  id: string;
+  round_id: string | null;
+  issue_id: string | null;
+  project_id: string;
+  kind: ConversionArtifactKind;
+  label: string;
+  url: string;
+  storage_path: string | null;
+  created_by: string | null;
+  created_by_name: string | null;
+  created_at: string;
+};
+
+export type ConversionArtifactInsert = {
+  id?: string;
+  round_id?: string | null;
+  issue_id?: string | null;
+  project_id: string;
+  kind: ConversionArtifactKind;
+  label: string;
+  url: string;
+  storage_path?: string | null;
+  created_by?: string | null;
+  created_by_name?: string | null;
+  created_at?: string;
+};
+
+export type ConversionArtifactUpdate = Partial<ConversionArtifactInsert>;
+
+export type ConversionArtifactInput = {
+  kind: ConversionArtifactKind;
+  label: string;
+  url: string;
+  storage_path?: string | null;
+};
+
+export type CreateHomologationRoundArgs = {
+  p_queue_id: string;
+  p_scope_label: string;
+  p_portal_url: string | null;
+  p_legacy_system: string | null;
+  p_homologation_username: string | null;
+  p_homologation_password: string | null;
+  p_include_credentials_in_email: boolean;
+  p_ellevo_os_number: string | null;
+  p_delivery_notes: string | null;
+  p_assigned_analyst_id: string | null;
+  p_artifacts?: ConversionArtifactInput[];
+  p_fixed_item_ids?: string[];
+};
+
+export type CreateHomologationRoundReturns = {
+  round_id: string;
+  round_number: number;
+  queue_id: string;
+  project_id: string;
+  status: ConversionHomologationRoundStatus;
+  fixed_items: number;
+  pending_items: number;
+  event_key: string;
+  emit: Json;
+};
+
+export type HomologationRoundIdArgs = { p_round_id: string };
+
+export type HomologationVerdict = "approved" | "partially_approved" | "issues_found";
+
+export type HomologationVerdictItemInput =
+  | { routine_name?: string | null; description: string; evidence_urls?: string[] }
+  | { id: string; status: "validated" | "pending"; resolution_note?: string | null };
+
+export type SubmitHomologationVerdictArgs = {
+  p_round_id: string;
+  p_verdict: HomologationVerdict;
+  p_review_summary_html: string;
+  p_review_summary_text: string;
+  p_keep_environment_active?: boolean;
+  p_approved_scope_notes?: string | null;
+  p_items?: HomologationVerdictItemInput[];
+  p_artifacts?: ConversionArtifactInput[];
+  p_finalize_queue?: boolean;
+};
+
+export type AssumeHomologationRoundReturns = {
+  round_id: string;
+  round_number: number;
+  queue_id: string;
+  status: "in_review";
+  assigned_analyst_id: string;
+  assigned_analyst_name: string | null;
+};
+
+export type ReleaseHomologationRoundReturns = {
+  round_id: string;
+  round_number: number;
+  queue_id: string;
+  status: "awaiting_homologation";
+};
+
+export type SubmitHomologationVerdictReturns = {
+  round_id: string;
+  round_number: number;
+  queue_id: string;
+  project_id: string;
+  round_status: ConversionHomologationRoundStatus;
+  queue_status: string;
+  verdict: HomologationVerdict;
+  new_items: number;
+  pending_items: number;
+  finalized: boolean;
+  event_key: string;
+  emit: Json;
+};
 
 export type ChamadoProcessoVendaRow = {
   numero_chamado: string;
@@ -1132,6 +1346,7 @@ export type NotificationRoutingRuleRow = {
   include_stage_responsible: boolean;
   include_admins_inapp: boolean;
   extra_emails: string[];
+  extra_cc_emails: string[];
   updated_at: string;
   updated_by: string | null;
 };
@@ -1152,6 +1367,7 @@ export type NotificationRoutingRuleInsert = {
   include_stage_responsible?: boolean;
   include_admins_inapp?: boolean;
   extra_emails?: string[];
+  extra_cc_emails?: string[];
   updated_at?: string;
   updated_by?: string | null;
 };
@@ -1330,6 +1546,9 @@ export type Tables<TableName extends string> =
     :
   TableName extends "analyst_agenda_entries" ? AnalystAgendaEntryRow
     : TableName extends "conversion_engines" ? ConversionEngineRow
+    : TableName extends "conversion_homologation_rounds" ? ConversionHomologationRoundRow
+    : TableName extends "conversion_round_items" ? ConversionRoundItemRow
+    : TableName extends "conversion_artifacts" ? ConversionArtifactRow
     : TableName extends "chamados_processo_venda" ? ChamadoProcessoVendaRow
       : TableName extends "my_day_tasks" ? MyDayTaskRow
         : TableName extends "my_day_preferences" ? MyDayPreferencesRow
@@ -1375,6 +1594,9 @@ export type TablesInsert<TableName extends string> =
     :
   TableName extends "analyst_agenda_entries" ? AnalystAgendaEntryInsert
     : TableName extends "conversion_engines" ? ConversionEngineInsert
+    : TableName extends "conversion_homologation_rounds" ? ConversionHomologationRoundInsert
+    : TableName extends "conversion_round_items" ? ConversionRoundItemInsert
+    : TableName extends "conversion_artifacts" ? ConversionArtifactInsert
     : TableName extends "chamados_processo_venda" ? ChamadoProcessoVendaInsert
       : TableName extends "my_day_tasks" ? MyDayTaskInsert
         : TableName extends "my_day_preferences" ? MyDayPreferencesInsert
@@ -1420,6 +1642,9 @@ export type TablesUpdate<TableName extends string> =
     :
   TableName extends "analyst_agenda_entries" ? AnalystAgendaEntryUpdate
     : TableName extends "conversion_engines" ? ConversionEngineUpdate
+    : TableName extends "conversion_homologation_rounds" ? ConversionHomologationRoundUpdate
+    : TableName extends "conversion_round_items" ? ConversionRoundItemUpdate
+    : TableName extends "conversion_artifacts" ? ConversionArtifactUpdate
     : TableName extends "chamados_processo_venda" ? ChamadoProcessoVendaUpdate
       : TableName extends "my_day_tasks" ? MyDayTaskUpdate
         : TableName extends "my_day_preferences" ? MyDayPreferencesUpdate

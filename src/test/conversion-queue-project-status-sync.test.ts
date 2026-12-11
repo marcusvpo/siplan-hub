@@ -2,30 +2,37 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-const migration = readFileSync(
+const reformMigration = readFileSync(
   resolve(
     process.cwd(),
-    "supabase/migrations/20260930140000_sync_conversion_queue_project_status.sql",
+    "supabase/migrations/20261210180000_conversion_homologation_reform.sql",
   ),
   "utf8",
 );
 
-describe("sincronização do status da fila de conversão", () => {
-  it("corrige registros existentes cujo estágio do projeto já foi finalizado", () => {
-    expect(migration).toContain("UPDATE public.conversion_queue AS queue_item");
-    expect(migration).toContain("project.conversion_status = 'done'");
-    expect(migration).toContain("queue_status = 'done'");
+describe("desacoplamento da fila de conversão e reforma de homologação", () => {
+  it("remove o trigger antigo que sobrescrevia a fila ao encerrar etapas do projeto", () => {
+    expect(reformMigration).toContain(
+      "DROP TRIGGER IF EXISTS trg_sync_conversion_queue_project_status ON public.projects;",
+    );
+    expect(reformMigration).toContain(
+      "DROP FUNCTION IF EXISTS public.sync_conversion_queue_project_status();",
+    );
   });
 
-  it("mantém futuras finalizações sincronizadas por trigger", () => {
-    expect(migration).toContain("CREATE OR REPLACE FUNCTION public.sync_conversion_queue_project_status()");
-    expect(migration).toContain("AFTER INSERT OR UPDATE OF conversion_status ON public.projects");
-    expect(migration).toContain("EXECUTE FUNCTION public.sync_conversion_queue_project_status()");
+  it("cria as tabelas de rodadas, itens e artefatos e as 4 RPCs oficiais", () => {
+    expect(reformMigration).toContain("CREATE TABLE IF NOT EXISTS public.conversion_homologation_rounds");
+    expect(reformMigration).toContain("CREATE TABLE IF NOT EXISTS public.conversion_round_items");
+    expect(reformMigration).toContain("CREATE TABLE IF NOT EXISTS public.conversion_artifacts");
+    expect(reformMigration).toContain("CREATE OR REPLACE FUNCTION public.create_homologation_round(");
+    expect(reformMigration).toContain("CREATE OR REPLACE FUNCTION public.assume_homologation_round(");
+    expect(reformMigration).toContain("CREATE OR REPLACE FUNCTION public.release_homologation_round(");
+    expect(reformMigration).toContain("CREATE OR REPLACE FUNCTION public.submit_homologation_verdict(");
   });
 
-  it("registra a correção no changelog da Gestão de Atividades", () => {
-    expect(migration).toContain("'release_fix'");
-    expect(migration).toContain("'conversion_home'");
-    expect(migration).toContain("'/conversion/atividades'");
+  it("registra a reformulação no changelog da Gestão de Atividades", () => {
+    expect(reformMigration).toContain("'release_feature'");
+    expect(reformMigration).toContain("'conversion_home'");
+    expect(reformMigration).toContain("'/conversion/atividades'");
   });
 });

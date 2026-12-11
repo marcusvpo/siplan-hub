@@ -13,9 +13,10 @@ Todas as telas ficam sob `ProtectedRoute` + `MainLayout` em [`src/App.tsx`](../.
 
 | Tela | Rota | Arquivo-fonte |
 |------|------|---------------|
-| [Gestão de Atividades (Fila de Conversão)](#1-gestão-de-atividades--fila-de-conversão) | `/conversion` | [Conversion.tsx](../../src/pages/conversion/Conversion.tsx) |
-| ↳ [Cartão detalhado da Minha Fila](#11-subseção-cartão-detalhado-da-minha-fila-myqueuedetailedcard) | (componente) | [MyQueueDetailedCard.tsx](../../src/pages/conversion/MyQueueDetailedCard.tsx) |
+| [Gestão de Atividades (Fila de Conversão)](#1-gestão-de-atividades--fila-de-conversão) | `/conversion/atividades` | [Conversion.tsx](../../src/pages/conversion/Conversion.tsx) |
+| ↳ Drawer unificado de detalhe, envio de rodada, homologações e pendências | (componentes) | `src/components/conversion/` (`ConversionDetailDrawer`, `SendHomologationRoundDialog`, `ConversionQueueBoard`, `ConversionHomologationsTab`, `ConversionIssuesTab`) |
 | [Motores de Conversão](#2-motores-de-conversão) | `/conversion/engines` | [ConversionEngines.tsx](../../src/pages/conversion/ConversionEngines.tsx) |
+| [Homologação de Conversões (Implantadores)](#21-homologação-de-conversões) | `/implantadores/homologation` | [ImplantadoresHomologation.tsx](../../src/pages/implantadores/ImplantadoresHomologation.tsx) |
 | [Dashboard — Modelos Editor](#3-dashboard--modelos-editor) | `/orion-tn-models/dashboard` | [OrionTNDashboard.tsx](../../src/pages/conversion/OrionTNDashboard.tsx) |
 | [Projetos OrionTN](#4-projetos-oriontn) | `/orion-tn-models/projects` | [OrionTNProjects.tsx](../../src/pages/conversion/OrionTNProjects.tsx) |
 | [Modelos Editor (Workspace)](#5-modelos-editor-workspace) | `/orion-tn-models/:projectId?` | [OrionTNModels.tsx](../../src/pages/conversion/OrionTNModels.tsx) |
@@ -23,9 +24,21 @@ Todas as telas ficam sob `ProtectedRoute` + `MainLayout` em [`src/App.tsx`](../.
 ---
 
 ## 1. Gestão de Atividades — Fila de Conversão
-- **Rota:** `/conversion`
-- **Arquivo-fonte:** [src/pages/conversion/Conversion.tsx](../../src/pages/conversion/Conversion.tsx)
-- **Acesso:** Protegido (autenticado). Ações de escrita (Assumir, Transferir, Remover da Fila, Enviar para criação do Conversor) só aparecem para membros da **equipe de conversão** (`team === "conversion"`, variável `isConversionTeam`). A leitura da fila é liberada a todas as equipes.
+- **Rota:** `/conversion/atividades` (suporta deep-link `?projectId=...&tab=queue|homologations|issues`)
+- **Arquivo-fonte:** [src/pages/conversion/Conversion.tsx](../../src/pages/conversion/Conversion.tsx) (modularizado em `src/components/conversion/`)
+- **Acesso (RBAC puro):** Protegido por `conversion_home:view`. Ações de escrita/criação/execução/exclusão respeitam `conversion_home:create`, `conversion_home:edit`, `conversion_home:execute` e `conversion_home:delete` (sem checagem legada de `team === "conversion"`).
+
+### Arquitetura Atualizada (Pós-Reformulação)
+- **Desacoplamento:** `resolveConversionQueueStatus` nunca força `"done"` a partir de `projects.conversion_status`. Projetos já finalizados com fila ou pendências abertas exibem o badge `Projeto Finalizado · Conversão Ativa`.
+- **Hooks React Query compartilhados:** `useConversionQueue`, `useHomologationRounds` (RPCs `create_homologation_round`, `assume_homologation_round`, `release_homologation_round`, `submit_homologation_verdict`), `useHomologationEvents`, `useConversionIssues`, `useOperationalImplementers` (lista dinâmica via `operational_roles`), `useRequestConversionEngine` e `useConversionEnginesCatalogSummary` (auto-match de motor no card).
+- **Fluxo de Rodadas:** O modal `SendHomologationRoundDialog` envia a Rodada #1 ou reenvia Rodada #N+1 em 1 passo, com links externos (SharePoint/OneDrive), credenciais opcionais e seleção de itens `pending` corrigidos (`p_fixed_item_ids`).
+- **Drawer Unificado (`ConversionDetailDrawer`):** Centraliza ações (assumir, transferir com motivo, solicitar motor, editar observações com debounce/rollback, remover com `AlertDialog`), histórico de rodadas (HTML sanitizado via `DOMPurify`), feed de publicações e timeline de eventos — sem modais aninhados.
+- **Pendências & Complementos (`ConversionIssuesTab`):** Seletor com busca entre todos os projetos do Hub (inclusive encerrados), `issue_kind` (`post_golive`, `pending_leg`, `homologation_followup`), `external_link`, edição, resolução, reabertura e exclusão.
+
+### 2.1. Homologação de Conversões
+- **Rota:** `/implantadores/homologation` (suporta `?projectId=...`)
+- **Acesso (RBAC puro):** `conversion_homologation:view` e `conversion_homologation:execute`.
+- **Workspace em 2 colunas (`HomologationWorkspace`):** Contexto da rodada (portal, credenciais mascaradas com revelar/copiar, links SharePoint/OneDrive, histórico de rodadas) + Editor WYSIWYG com colagem `Ctrl+V` de prints inline, apontamentos por rotina, revalidação de itens corrigidos, anexos `.docx`/`.pdf` no bucket privado `project-files` e 3 vereditos (`approved`, `partially_approved`, `issues_found`).
 
 ### Objetivo
 Gerenciar a fila de migração de dados (conversão) dos clientes. Centraliza o ciclo de vida de cada conversão: entrada como pendente, atribuição a um analista, acompanhamento em andamento, envio para homologação pelos implantadores e conclusão. Também oferece a solicitação de criação do "motor"/conversor e o histórico de publicações (trâmites) por projeto.

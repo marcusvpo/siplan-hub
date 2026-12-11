@@ -48,7 +48,11 @@ describe("pageHelpRegistry", () => {
     expect(help.moduleName).toBe("Modelos OrionTN");
   });
 
-  it("possui pelo menos 30 telas mapeadas especificamente", () => {
+  it("possui pelo menos 30 telas mapeadas especificamente e não expõe rota fantasma /conversion/queue", () => {
     expect(pageHelpData.length).toBeGreaterThanOrEqual(30);
+    expect(pageHelpData.some((entry) => entry.route === "/conversion/queue")).toBe(false);
+    expect(getPageHelp("/conversion/atividades").route).toBe("/conversion/atividades");
+    expect(getPageHelp("/conversion/engines").route).toBe("/conversion/engines");
+    expect(getPageHelp("/implantadores/homologation").route).toBe("/implantadores/homologation");
   });
 });

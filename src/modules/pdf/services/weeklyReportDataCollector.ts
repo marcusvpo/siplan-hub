@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
+import { getConversionQueueStatusMeta } from "@/utils/conversion-queue-status";
 import { calculateEnvironmentTargetDate, getEnvironmentUrgency } from "@/lib/environment-config";
 import type {
   WeeklyExecutiveReportData,
@@ -195,8 +196,8 @@ export async function collectWeeklyExecutiveReportData(
   // 2. Buscar fila de conversão
   const { data: queueItems } = await supabase
     .from("conversion_queue")
-    .select("id, project_id, assigned_to_name, queue_status, priority, estimated_completion, notes")
-    .not("queue_status", "in", '("completed","cancelled")');
+    .select("id, project_id, assigned_to_name, queue_status, homologation_status, priority, estimated_completion, notes")
+    .not("queue_status", "in", '("done","completed","cancelled")');
 
   // Mapear nomes de clientes para a fila de conversão
   const clientNameByProjectId = new Map<string, string>();
@@ -399,19 +400,27 @@ export async function collectWeeklyExecutiveReportData(
     group.totalActive++;
 
     const status = (item.queue_status || "").toLowerCase();
-    if (status.includes("progress") || status.includes("executando")) {
+    if (status === "in_progress" || status.includes("executando")) {
       group.inProgress++;
-    } else if (status.includes("homolog") || status.includes("validacao")) {
+    } else if (
+      status === "awaiting_homologation" ||
+      status === "homologation" ||
+      status === "homologation_issues" ||
+      status === "partially_approved" ||
+      status === "approved" ||
+      status.includes("validacao")
+    ) {
       group.homologation++;
     } else {
       group.waiting++;
     }
 
     const cName = clientNameByProjectId.get(item.project_id) || "Cartório ID: " + item.project_id?.slice(0, 8);
+    const statusMeta = getConversionQueueStatusMeta(item.queue_status, item.homologation_status);
     group.items.push({
       clientName: cName,
-      status: item.queue_status || "Pendente",
-      priority: item.priority || 1,
+      status: statusMeta.label,
+      priority: item.priority ?? 3,
       estimatedCompletion: item.estimated_completion ? formatDateBr(item.estimated_completion) : undefined,
     });
   }

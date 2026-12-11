@@ -52,6 +52,7 @@ function RuleCard({
 }) {
   const [draft, setDraft] = useState<NotificationRoutingRuleRow>(rule);
   const [extraEmailsInput, setExtraEmailsInput] = useState((rule.extra_emails || []).join(", "));
+  const [extraCcEmailsInput, setExtraCcEmailsInput] = useState((rule.extra_cc_emails || []).join(", "));
   const [saving, setSaving] = useState(false);
 
   const isDirty =
@@ -63,13 +64,18 @@ function RuleCard({
     JSON.stringify(draft.inapp_role_slugs) !== JSON.stringify(rule.inapp_role_slugs) ||
     JSON.stringify(draft.email_to_role_slugs) !== JSON.stringify(rule.email_to_role_slugs) ||
     JSON.stringify(draft.email_cc_role_slugs) !== JSON.stringify(rule.email_cc_role_slugs) ||
-    extraEmailsInput.trim() !== (rule.extra_emails || []).join(", ").trim();
+    extraEmailsInput.trim() !== (rule.extra_emails || []).join(", ").trim() ||
+    extraCcEmailsInput.trim() !== (rule.extra_cc_emails || []).join(", ").trim();
 
   const handleSave = async () => {
     if (!canManage) return;
     setSaving(true);
     try {
       const parsedExtras = extraEmailsInput
+        .split(/[,;\s]+/)
+        .map((e) => e.trim().toLowerCase())
+        .filter((e) => e.includes("@"));
+      const parsedExtraCc = extraCcEmailsInput
         .split(/[,;\s]+/)
         .map((e) => e.trim().toLowerCase())
         .filter((e) => e.includes("@"));
@@ -84,6 +90,7 @@ function RuleCard({
         email_to_role_slugs: draft.email_to_role_slugs,
         email_cc_role_slugs: draft.email_cc_role_slugs,
         extra_emails: parsedExtras,
+        extra_cc_emails: parsedExtraCc,
       });
       toast.success(`Regra "${rule.event_label}" salva com sucesso!`);
     } catch (err) {
@@ -298,17 +305,31 @@ function RuleCard({
           </div>
         </div>
 
-        <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center">
-          <Label className="text-[11px] font-semibold text-muted-foreground shrink-0">
-            E-mails extras (opcional):
-          </Label>
-          <Input
-            value={extraEmailsInput}
-            disabled={!canManage}
-            onChange={(e) => setExtraEmailsInput(e.target.value)}
-            placeholder="ex: diretoria@siplan.com.br, copia@siplan.com.br"
-            className="h-8 text-xs"
-          />
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <div className="flex flex-col gap-1">
+            <Label className="text-[11px] font-semibold text-muted-foreground shrink-0">
+              E-mails extras em Para (TO):
+            </Label>
+            <Input
+              value={extraEmailsInput}
+              disabled={!canManage}
+              onChange={(e) => setExtraEmailsInput(e.target.value)}
+              placeholder="ex: destino@siplan.com.br"
+              className="h-8 text-xs"
+            />
+          </div>
+          <div className="flex flex-col gap-1">
+            <Label className="text-[11px] font-semibold text-muted-foreground shrink-0">
+              E-mails extras em Cópia (CC):
+            </Label>
+            <Input
+              value={extraCcEmailsInput}
+              disabled={!canManage}
+              onChange={(e) => setExtraCcEmailsInput(e.target.value)}
+              placeholder="ex: marcos.ortiz@siplan.com.br"
+              className="h-8 text-xs"
+            />
+          </div>
         </div>
       </CardContent>
     </Card>

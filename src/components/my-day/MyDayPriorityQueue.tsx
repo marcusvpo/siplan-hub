@@ -13,7 +13,10 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import type { MyDayConversionIssue } from "@/hooks/useMyDay";
+import type {
+  MyDayConversionIssue,
+  MyDayConversionQueueAction,
+} from "@/hooks/useMyDay";
 import type { MyDayAgendaEvent } from "@/lib/my-day-agenda";
 import type { MyDayProject } from "@/lib/my-day";
 import {
@@ -27,13 +30,17 @@ type PriorityItem =
   | { kind: "project"; id: string; title: string; detail: string; score: number; at: Date; path: string }
   | { kind: "task"; id: string; title: string; detail: string; score: number; at: Date; task: MyDayTask }
   | { kind: "event"; id: string; title: string; detail: string; score: number; at: Date; path: string }
-  | { kind: "issue"; id: string; title: string; detail: string; score: number; at: Date; path: string };
+  | { kind: "issue"; id: string; title: string; detail: string; score: number; at: Date; path: string }
+  | { kind: "conversion_queue"; id: string; title: string; detail: string; score: number; at: Date; path: string }
+  | { kind: "homologation"; id: string; title: string; detail: string; score: number; at: Date; path: string };
 
 const ICONS = {
   project: AlertTriangle,
   task: AlarmClock,
   event: CalendarClock,
   issue: Database,
+  conversion_queue: Database,
+  homologation: CheckCircle2,
 };
 
 export function MyDayPriorityQueue({
@@ -41,6 +48,8 @@ export function MyDayPriorityQueue({
   tasks,
   events,
   issues,
+  conversionQueueItems = [],
+  homologationItems = [],
   projectPath,
   compact = true,
   canEditTask,
@@ -52,6 +61,8 @@ export function MyDayPriorityQueue({
   tasks: MyDayTask[];
   events: MyDayAgendaEvent[];
   issues: MyDayConversionIssue[];
+  conversionQueueItems?: MyDayConversionQueueAction[];
+  homologationItems?: MyDayConversionQueueAction[];
   projectPath: (project: MyDayProject) => string;
   compact?: boolean;
   canEditTask: boolean;
@@ -104,13 +115,37 @@ export function MyDayPriorityQueue({
           kind: "issue" as const,
           id: issue.id,
           title: issue.title,
-          detail: `${issue.clientName} · conversão`,
+          detail: `${issue.clientName} · pendência de conversão`,
           score: issue.priority === "critical" ? 4 : 3,
           at: issue.updatedAt,
-          path: "/conversion/atividades",
+          path: `/conversion/atividades?tab=issues&projectId=${issue.projectId}`,
         })),
+      ...conversionQueueItems.map((conv) => ({
+        kind: "conversion_queue" as const,
+        id: conv.id,
+        title: conv.clientName,
+        detail:
+          conv.queueStatus === "homologation_issues"
+            ? `Homologação devolvida · Rodada #${conv.roundNumber || 1}`
+            : "Conversão na sua fila",
+        score: conv.queueStatus === "homologation_issues" ? 4 : conv.priority <= 1 ? 4 : 3,
+        at: conv.updatedAt,
+        path: conv.path,
+      })),
+      ...homologationItems.map((hom) => ({
+        kind: "homologation" as const,
+        id: hom.id,
+        title: hom.clientName,
+        detail:
+          hom.queueStatus === "awaiting_homologation"
+            ? `Aguardando homologação · Rodada #${hom.roundNumber || 1}`
+            : `Em validação por você · Rodada #${hom.roundNumber || 1}`,
+        score: hom.priority <= 1 ? 4 : 3,
+        at: hom.updatedAt,
+        path: hom.path,
+      })),
     ].sort((left, right) => right.score - left.score || left.at.getTime() - right.at.getTime());
-  }, [events, issues, projectPath, projects, tasks]);
+  }, [conversionQueueItems, events, homologationItems, issues, projectPath, projects, tasks]);
 
   return (
     <Card className="h-full min-w-0 overflow-hidden border-border/70 shadow-sm" data-testid="my-day-priority-queue">
