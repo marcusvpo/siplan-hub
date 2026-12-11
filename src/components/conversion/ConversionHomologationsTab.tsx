@@ -15,6 +15,7 @@ import { formatDistanceToNow } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import type { ConversionQueueItem } from "@/hooks/useConversionQueue";
 import {
+  formatConversionPersonName,
   formatDateOnlyPtBr,
   getConversionQueueStatusMeta,
   isProjectClosedWithActiveConversion,
@@ -135,8 +136,16 @@ export function ConversionHomologationsTab({
                   <span className="inline-flex items-center gap-1">
                     <UserCheck className="h-3 w-3" />
                     Implantador:{" "}
-                    <strong>{item.homologationAnalystName || "Fila Geral"}</strong>
+                    <strong>
+                      {formatConversionPersonName(item.homologationAnalystName) || "Fila Geral"}
+                    </strong>
                   </span>
+                  {item.assignedToName && (
+                    <span>
+                      Conversão:{" "}
+                      <strong>{formatConversionPersonName(item.assignedToName)}</strong>
+                    </span>
+                  )}
                   <span className="inline-flex items-center gap-1">
                     <Clock className="h-3 w-3" />
                     Enviado{" "}

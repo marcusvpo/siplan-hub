@@ -257,3 +257,51 @@ export function formatDateOnlyPtBr(
   const yyyy = value.getFullYear();
   return `${dd}/${mm}/${yyyy}`;
 }
+
+/**
+ * Formata nomes de responsáveis, convertendo e-mails corporativos (ex.: `ademar.souza@siplan.com.br`)
+ * em nomes legíveis (`Ademar Souza`) para exibição limpa nos cards.
+ */
+export function formatConversionPersonName(value?: string | null): string {
+  if (!value) return "";
+  const trimmed = value.trim();
+  if (!trimmed) return "";
+
+  if (trimmed.includes("@")) {
+    const localPart = trimmed.split("@")[0] || trimmed;
+    const words = localPart
+      .split(/[._-]+/)
+      .map((part) => part.trim())
+      .filter(Boolean);
+    if (words.length === 0) return trimmed;
+    return words
+      .map((w) => w.charAt(0).toLocaleUpperCase("pt-BR") + w.slice(1).toLocaleLowerCase("pt-BR"))
+      .join(" ");
+  }
+
+  return trimmed.replace(/\s+/g, " ");
+}
+
+/**
+ * Extrai até 2 iniciais para avatares compactos nos cards da fila.
+ */
+export function getConversionInitials(name?: string | null): string {
+  const formatted = formatConversionPersonName(name);
+  if (!formatted) return "?";
+  const parts = formatted.split(" ").filter(Boolean);
+  if (parts.length === 1) return parts[0].slice(0, 2).toLocaleUpperCase("pt-BR");
+  return `${parts[0].charAt(0)}${parts[parts.length - 1].charAt(0)}`.toLocaleUpperCase("pt-BR");
+}
+
+/**
+ * Calcula dias decorridos sem risco de NaN ou valores negativos.
+ */
+export function computeSafeDaysElapsed(
+  value?: Date | string | null,
+  nowMs: number = Date.now(),
+): number {
+  if (!value) return 0;
+  const ms = value instanceof Date ? value.getTime() : new Date(value).getTime();
+  if (Number.isNaN(ms) || ms <= 0) return 0;
+  return Math.max(0, Math.floor((nowMs - ms) / (1000 * 60 * 60 * 24)));
+}

@@ -38,7 +38,7 @@ export function MainLayout({ children }: MainLayoutProps) {
   const isImplantadoresHomologationPage = location.pathname === "/implantadores/homologation";
   const isConversionActivitiesPage = location.pathname === "/conversion/atividades";
   const isOrionUpdatesPage = normalizedPathname.startsWith("/atualizacoes/");
-  const isNoScrollPage = isProjectsPage || isModelsWorkspacePage || isAssistantsKnowledgePage || isImplantadoresHomologationPage || isConversionActivitiesPage;
+  const isNoScrollPage = isProjectsPage || isModelsWorkspacePage || isAssistantsKnowledgePage || isConversionActivitiesPage;
   const isFullBleedPage = isModelsWorkspacePage || isAssistantsKnowledgePage || isPosAiLogsPage || isPosAiLinksChatsPage || isImplantadoresHomologationPage || isConversionActivitiesPage || isOrionUpdatesPage;
   const isPrintMode = new URLSearchParams(location.search).get("print") === "true";
   const headerAction = getContextualHeaderAction(location.pathname, (permissionKey) => !permissionKey || hasPermission(permissionKey, "view"));
@@ -51,6 +51,11 @@ export function MainLayout({ children }: MainLayoutProps) {
   return (
     <SidebarProvider
       defaultOpen={true}
+      className={
+        isNoScrollPage
+          ? "md:h-[100dvh] md:max-h-[100dvh] md:overflow-hidden"
+          : undefined
+      }
       style={
         {
           "--sidebar-width": "272px",
@@ -58,10 +63,14 @@ export function MainLayout({ children }: MainLayoutProps) {
         } as React.CSSProperties
       }
     >
-      <div className="flex min-h-[100dvh] w-full overflow-hidden bg-muted/10 pb-[env(safe-area-inset-bottom)]">
+      <div
+        className={`flex min-h-[100dvh] w-full overflow-hidden bg-muted/10 pb-[env(safe-area-inset-bottom)] ${isNoScrollPage ? "md:h-[100dvh] md:max-h-[100dvh]" : ""}`}
+      >
         <AppSidebar />
 
-        <div className="flex flex-col flex-1 min-h-[100dvh] overflow-hidden transition-all duration-300 min-w-0">
+        <div
+          className={`flex flex-col flex-1 min-h-[100dvh] overflow-hidden transition-all duration-300 min-w-0 ${isNoScrollPage ? "md:h-[100dvh] md:max-h-[100dvh]" : ""}`}
+        >
           <header className="sticky top-0 z-10 flex h-[calc(3.5rem+env(safe-area-inset-top))] shrink-0 items-center justify-between gap-2 overflow-hidden border-b border-border/40 bg-background/80 px-3 pt-[env(safe-area-inset-top)] backdrop-blur-md sm:h-16 sm:gap-4 sm:px-6 sm:pt-0">
             <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2">
               <SidebarTrigger className="md:hidden shrink-0" />
@@ -97,7 +106,7 @@ export function MainLayout({ children }: MainLayoutProps) {
             </div>
           </header>
 
-          <main className={`flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden ${isNoScrollPage ? "overflow-y-hidden" : "overflow-y-auto"} ${isFullBleedPage ? "p-0" : "px-3 pb-[calc(.75rem+env(safe-area-inset-bottom))] pt-2 sm:px-6 sm:pb-6 sm:pt-3"}`}>{children}</main>
+          <main className={`flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden ${isNoScrollPage ? "overflow-y-auto md:overflow-y-hidden" : "overflow-y-auto"} ${isFullBleedPage ? "p-0" : "px-3 pb-[calc(.75rem+env(safe-area-inset-bottom))] pt-2 sm:px-6 sm:pb-6 sm:pt-3"}`}>{children}</main>
         </div>
 
         {/* Botao flutuante do Copiloto (so aparece para usuarios habilitados) */}

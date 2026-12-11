@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  computeSafeDaysElapsed,
+  formatConversionPersonName,
   formatDateOnlyPtBr,
+  getConversionInitials,
   getConversionQueueStatusMeta,
   isProjectClosedWithActiveConversion,
   normalizeProjectHomologationStatus,
@@ -56,5 +59,20 @@ describe("status da fila de conversão (desacoplada do projeto)", () => {
     expect(formatDateOnlyPtBr("2026-09-15")).toBe("15/09/2026");
     expect(formatDateOnlyPtBr("2026-01-01")).toBe("01/01/2026");
     expect(formatDateOnlyPtBr(null)).toBe("—");
+  });
+
+  it("formata e-mails corporativos para nomes legíveis e extrai iniciais", () => {
+    expect(formatConversionPersonName("ademar.souza@siplan.com.br")).toBe("Ademar Souza");
+    expect(formatConversionPersonName("Luciane Lima")).toBe("Luciane Lima");
+    expect(formatConversionPersonName(null)).toBe("");
+    expect(getConversionInitials("ademar.souza@siplan.com.br")).toBe("AS");
+    expect(getConversionInitials("Luciane Lima")).toBe("LL");
+  });
+
+  it("calcula SLA em dias de forma segura", () => {
+    const now = new Date("2026-12-10T12:00:00Z").getTime();
+    expect(computeSafeDaysElapsed("2026-12-06T12:00:00Z", now)).toBe(4);
+    expect(computeSafeDaysElapsed("invalid-date", now)).toBe(0);
+    expect(computeSafeDaysElapsed(null, now)).toBe(0);
   });
 });
