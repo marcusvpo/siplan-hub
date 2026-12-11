@@ -67,7 +67,7 @@ const PRIORITY_WEIGHT: Record<ConversionIssue["priority"], number> = {
 };
 
 export const ISSUE_KIND_LABELS: Record<ConversionIssueKind, string> = {
-  post_golive: "Pós-GoLive",
+  post_golive: "Pós-Implantação",
   pending_leg: "Sistema / Perna Pendente",
   homologation_followup: "Complemento de Homologação",
 };

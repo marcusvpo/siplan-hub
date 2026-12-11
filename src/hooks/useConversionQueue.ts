@@ -7,7 +7,9 @@ import { format } from "date-fns";
 import { toast } from "sonner";
 import {
   isConversionQueueActiveStatus,
+  normalizeConversionWorkStage,
   resolveConversionQueueStatus,
+  type ConversionWorkStage,
 } from "@/utils/conversion-queue-status";
 
 export interface ConversionQueueItem {
@@ -19,6 +21,10 @@ export interface ConversionQueueItem {
   legacySystem?: string;
   projectGlobalStatus?: string | null;
   projectConversionStatus?: string | null;
+  /** Status da etapa Implantação & Treinamento no projeto. */
+  projectImplementationStatus?: string | null;
+  /** Status da etapa Pós-Implantação no projeto. */
+  projectPostStatus?: string | null;
   implementationResponsible?: string | null;
   implementationResponsibleId?: string | null;
   sentBy: string | null;
@@ -32,6 +38,8 @@ export interface ConversionQueueItem {
   startedAt: Date | null;
   estimatedCompletion: Date | null;
   completedAt: Date | null;
+  /** Conversão concluída com pendências sinalizadas no momento da conclusão. */
+  completedWithIssues?: boolean;
   notes: string | null;
   engineStatus: string | null;
   engineNotes?: string | null;
@@ -45,6 +53,8 @@ export interface ConversionQueueItem {
   currentRoundId?: string | null;
   currentRoundNumber?: number;
   lastHomologationScope?: string | null;
+  /** Subetapa operacional do trabalho da Conversão (termo, coleta, convertendo). */
+  workStage?: ConversionWorkStage | null;
 }
 
 export interface ConversionKPIs {
@@ -93,6 +103,8 @@ export function useConversionQueue(options: UseConversionQueueOptions = {}) {
             legacy_system,
             global_status,
             conversion_status,
+            implementation_status,
+            post_status,
             implementation_responsible,
             implementation_responsible_id,
             implementation_phase1
@@ -114,6 +126,8 @@ export function useConversionQueue(options: UseConversionQueueOptions = {}) {
         legacySystem: item.projects?.legacy_system,
         projectGlobalStatus: item.projects?.global_status ?? null,
         projectConversionStatus: item.projects?.conversion_status ?? null,
+        projectImplementationStatus: item.projects?.implementation_status ?? null,
+        projectPostStatus: item.projects?.post_status ?? null,
         implementationResponsible: item.projects?.implementation_responsible ?? null,
         implementationResponsibleId: item.projects?.implementation_responsible_id ?? null,
         sentBy: item.sent_by,
@@ -129,6 +143,7 @@ export function useConversionQueue(options: UseConversionQueueOptions = {}) {
           ? new Date(item.estimated_completion)
           : null,
         completedAt: item.completed_at ? new Date(item.completed_at) : null,
+        completedWithIssues: item.completed_with_issues === true,
         notes: item.notes,
         engineStatus: item.engine_status || null,
         engineNotes: item.engine_notes || null,
@@ -158,6 +173,7 @@ export function useConversionQueue(options: UseConversionQueueOptions = {}) {
         currentRoundId: item.current_round_id ?? null,
         currentRoundNumber: item.current_round_number ?? 0,
         lastHomologationScope: item.last_homologation_scope ?? null,
+        workStage: normalizeConversionWorkStage(item.work_stage),
       }));
     },
   });
@@ -603,6 +619,28 @@ export function useConversionQueue(options: UseConversionQueueOptions = {}) {
     [invalidateQueueAndProject, queue],
   );
 
+  // Atualiza a subetapa operacional (termo / coleta da base / convertendo)
+  const updateWorkStage = useCallback(
+    async (queueId: string, workStage: ConversionWorkStage | null) => {
+      try {
+        const { error } = await supabase
+          .from("conversion_queue")
+          .update({ work_stage: workStage, updated_at: new Date().toISOString() })
+          .eq("id", queueId);
+
+        if (error) throw error;
+        const item = queue.find((q) => q.id === queueId);
+        await invalidateQueueAndProject(item?.projectId);
+        return true;
+      } catch (err) {
+        console.error("Error updating work stage:", err);
+        toast.error("Não foi possível atualizar a etapa da conversão.");
+        return false;
+      }
+    },
+    [invalidateQueueAndProject, queue],
+  );
+
   // Approve homologation (finaliza fila)
   const approveHomologation = useCallback(
     async (queueId: string) => {
@@ -727,6 +765,7 @@ export function useConversionQueue(options: UseConversionQueueOptions = {}) {
     updateQueueStatus,
     updatePriority,
     updateNotes,
+    updateWorkStage,
     approveHomologation,
     getItemByProjectId,
     refetch,

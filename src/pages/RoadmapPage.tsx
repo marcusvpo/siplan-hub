@@ -142,7 +142,7 @@ const STAGES_CONFIG: StageConfig[] = [
     details: [
       { icon: GraduationCap, text: "Treinamentos Coletivos por Setor" },
       { icon: Trophy,        text: "Validação Final pela Serventia" },
-      { icon: Rocket,        text: "GO-LIVE: Entrada Oficial em Produção" },
+      { icon: Rocket,        text: "Início da Implantação: Entrada Oficial em Produção" },
     ],
   },
 ];

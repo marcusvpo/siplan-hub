@@ -280,7 +280,7 @@ export function DtcLibraryDetailModal({
                 </p>
                 {deliveryDateBr && (
                   <p className="mt-0.5 text-[11px] text-muted-foreground">
-                    Entrega / Go-Live: {deliveryDateBr}
+                    Entrega / Implantação: {deliveryDateBr}
                   </p>
                 )}
               </div>

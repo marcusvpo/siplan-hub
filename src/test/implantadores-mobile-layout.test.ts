@@ -67,9 +67,33 @@ describe("responsividade das telas de Implantadores", () => {
       "utf8",
     );
     expect(homologation).toContain('data-testid="implantadores-homologation-mobile-layout"');
+    expect(homologation).toContain("overflow-x-hidden");
+    expect(homologation).toContain("pb-[calc(1.5rem+env(safe-area-inset-bottom))]");
     expect(workspace).toContain("grid-cols-1 gap-4 lg:grid-cols-12");
     expect(workspace).toContain("w-[calc(100vw-1rem)]");
+    expect(workspace).toContain("pb-[calc(1.5rem+env(safe-area-inset-bottom))]");
     expect(layout).toContain('location.pathname === "/implantadores/homologation"');
+  });
+
+  it("usa abas e rótulos inequívocos na homologação, sem animações decorativas", () => {
+    const workspace = readSource("src/components/conversion/HomologationWorkspace.tsx");
+    expect(homologation).toContain("Para mim");
+    expect(homologation).toContain("Fila aberta");
+    expect(homologation).toContain("Histórico");
+    expect(homologation).toContain("Liberar para a fila");
+    expect(workspace).toContain("Liberar para a fila");
+    expect(workspace).toContain("Aprovar · pronta p/ virada");
+    expect(workspace).toContain("Aprovar parcialmente");
+    expect(workspace).toContain("Devolver para ajustes");
+    expect(workspace).toContain("DOMPurify.sanitize(round.review_summary_html)");
+    expect(homologation).toContain("último dia útil");
+    expect(workspace).toContain("Nº Chamado");
+    expect(workspace).toContain("Implantação (Fase 1)");
+    for (const source of [homologation, workspace]) {
+      expect(source).not.toMatch(/go-live|nextcloud|OS Ellevo|Nº OS/i);
+      expect(source).not.toContain("animate-pulse");
+      expect(source).not.toContain("animate-bounce");
+    }
   });
 
   it("adapta treinamento e todo o fluxo de transição sem rolagem lateral", () => {

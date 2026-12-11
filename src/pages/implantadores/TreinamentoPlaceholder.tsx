@@ -63,7 +63,7 @@ export default function TreinamentoPlaceholder() {
             </CardTitle>
           </CardHeader>
           <CardContent className="break-words p-4 pt-0 text-xs leading-relaxed text-muted-foreground sm:p-6 sm:pt-0">
-            Assinatura e emissão de atestados comprovando que o cliente final está apto a utilizar os módulos do sistema após o Go-Live.
+            Assinatura e emissão de atestados comprovando que o cliente final está apto a utilizar os módulos do sistema após a Implantação.
           </CardContent>
         </Card>
       </div>

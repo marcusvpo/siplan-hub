@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import DOMPurify from "dompurify";
 import { format } from "date-fns";
@@ -20,6 +20,19 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -34,24 +47,29 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
-  ExternalLink,
-  Send,
-  UserPlus,
   ArrowRightLeft,
-  Cog,
-  Trash2,
+  Ban,
   CheckCircle2,
+  ChevronDown,
+  Cog,
+  Copy,
+  ExternalLink,
+  Eye,
+  EyeOff,
   History,
-  MessageSquare,
   Layers,
   Link2,
   Loader2,
   AlertTriangle,
-  Copy,
+  Send,
+  Trash2,
+  Undo2,
+  UserPlus,
 } from "lucide-react";
 import { EllevoTicketLink } from "@/components/EllevoTicketLink";
 import { ConversionPostFeed } from "@/components/conversion/ConversionPostFeed";
 import { NewPostForm } from "@/components/conversion/NewPostForm";
+import { CompleteConversionDialog } from "@/components/conversion/CompleteConversionDialog";
 import type { ConversionQueueItem } from "@/hooks/useConversionQueue";
 import { useConversionPosts } from "@/hooks/useConversionPosts";
 import { useHomologationEvents } from "@/hooks/useHomologationEvents";
@@ -62,15 +80,44 @@ import {
 import { useRequestConversionEngine } from "@/hooks/useConversionEngines";
 import { useTeamAreas } from "@/hooks/useTeamAreas";
 import { usePermissions } from "@/hooks/usePermissions";
+import type { ConversionHomologationRoundStatus } from "@/integrations/supabase/types";
 import {
   CONVERSION_PRIORITY_META,
+  CONVERSION_WORK_STAGES,
+  formatConversionPersonName,
   formatDateOnlyPtBr,
+  getConversionBaton,
   getConversionQueueStatusMeta,
+  getConversionWorkStageLabel,
+  getHomologationDeadline,
   HOMOLOGATION_ROUND_STATUS_META,
   isProjectClosedWithActiveConversion,
+  normalizeConversionWorkStage,
+  type ConversionWorkStage,
 } from "@/utils/conversion-queue-status";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
+
+/** Vocabulário único das rodadas (implantador). */
+const ROUND_STATUS_LABELS: Record<ConversionHomologationRoundStatus, string> = {
+  awaiting_homologation: "Aguardando implantador",
+  in_review: "Homologando",
+  returned_issues: "Devolvida para ajustes",
+  partially_approved: "Aprovada parcialmente",
+  approved: "Aprovada",
+};
+
+const REMOVE_BLOCKED_HINT = "Conversão com rodadas de homologação não pode ser removida";
+
+type ConfirmAction = "return" | "remove" | "cancel";
+
+const DRAWER_TABS = ["details", "rounds", "history"] as const;
+type DrawerTab = (typeof DRAWER_TABS)[number];
+
+/** A antiga aba "feed" agora é uma seção dentro de "Detalhes". */
+function normalizeDrawerTab(tab: string | null | undefined): DrawerTab {
+  return (DRAWER_TABS as readonly string[]).includes(tab ?? "") ? (tab as DrawerTab) : "details";
+}
 
 interface ConversionDetailDrawerProps {
   open: boolean;
@@ -86,11 +133,16 @@ interface ConversionDetailDrawerProps {
     projectId: string,
     notes?: string,
   ) => Promise<boolean>;
+  /** Usado apenas para ações explícitas e seguras (cancelar). */
   onUpdateStatus: (queueId: string, status: string) => Promise<boolean>;
   onUpdatePriority: (queueId: string, priority: number) => Promise<boolean>;
-  onUpdateNotes: (queueId: string, notes: string) => Promise<boolean>;
   onRemoveFromQueue: (queueId: string, projectId: string) => Promise<boolean>;
   onOpenSendHomologation: (item: ConversionQueueItem) => void;
+  /** Atualiza a subetapa operacional da Conversão (Contato/Termo · Coleta · Convertendo). */
+  onUpdateWorkStage?: (
+    queueId: string,
+    stage: ConversionWorkStage | null,
+  ) => Promise<boolean>;
 }
 
 export function ConversionDetailDrawer({
@@ -103,9 +155,9 @@ export function ConversionDetailDrawer({
   onTransfer,
   onUpdateStatus,
   onUpdatePriority,
-  onUpdateNotes,
   onRemoveFromQueue,
   onOpenSendHomologation,
+  onUpdateWorkStage,
 }: ConversionDetailDrawerProps) {
   const navigate = useNavigate();
   const { hasPermission } = usePermissions();
@@ -128,11 +180,8 @@ export function ConversionDetailDrawer({
     activeQueueId,
   );
 
-  const [activeTab, setActiveTab] = useState("details");
-  const [notesDraft, setNotesDraft] = useState("");
-  const [savingNotes, setSavingNotes] = useState(false);
-  const notesTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const lastSavedNotesRef = useRef("");
+  const [activeTab, setActiveTab] = useState<DrawerTab>("details");
+  const [completeOpen, setCompleteOpen] = useState(false);
 
   // Painéis inline (sem nested modal!)
   const [inlineAction, setInlineAction] = useState<"none" | "transfer" | "engine">(
@@ -142,28 +191,33 @@ export function ConversionDetailDrawer({
   const [transferNotes, setTransferNotes] = useState("");
   const [transferring, setTransferring] = useState(false);
   const [engineNotes, setEngineNotes] = useState("");
-  const [confirmRemoveOpen, setConfirmRemoveOpen] = useState(false);
-  const [removing, setRemoving] = useState(false);
+  const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [stageDraft, setStageDraft] = useState<ConversionWorkStage | null>(null);
+  const [savingStage, setSavingStage] = useState(false);
+  const [revealedPasswords, setRevealedPasswords] = useState<Set<string>>(
+    () => new Set(),
+  );
 
   const itemId = item?.id ?? null;
-  const itemNotes = item?.notes || "";
   const itemEngineNotes = item?.engineNotes || "";
+  const itemWorkStage = normalizeConversionWorkStage(item?.workStage ?? null);
 
   useEffect(() => {
     if (!itemId) return;
-    setNotesDraft(itemNotes);
-    lastSavedNotesRef.current = itemNotes;
     setInlineAction("none");
     setTransferUserId("");
     setTransferNotes("");
     setEngineNotes(itemEngineNotes);
-  }, [itemId, itemNotes, itemEngineNotes]);
+  }, [itemId, itemEngineNotes]);
 
   useEffect(() => {
-    return () => {
-      if (notesTimerRef.current) clearTimeout(notesTimerRef.current);
-    };
-  }, []);
+    setRevealedPasswords(new Set());
+  }, [itemId]);
+
+  useEffect(() => {
+    setStageDraft(itemWorkStage);
+  }, [itemId, itemWorkStage]);
 
   const conversionMembers = useMemo(() => {
     const conv = members.filter((m) => m.area === "conversion");
@@ -172,43 +226,74 @@ export function ConversionDetailDrawer({
 
   if (!item) return null;
 
-  const statusMeta = getConversionQueueStatusMeta(
-    item.queueStatus,
-    item.homologationStatus,
-  );
+  const status = item.queueStatus;
+  const roundNumber = item.currentRoundNumber || 0;
+  const hasRounds = roundNumber > 0 || rounds.length > 0;
+  const isClosed = status === "done" || status === "cancelled";
+
+  const statusMeta = getConversionQueueStatusMeta(status, item.homologationStatus);
   const priorityMeta = CONVERSION_PRIORITY_META[item.priority] || CONVERSION_PRIORITY_META[3];
   const closedWithActive = isProjectClosedWithActiveConversion(
     item.projectGlobalStatus,
     item.projectConversionStatus,
-    item.queueStatus,
+    status,
   );
-  const canSendRound =
-    canWrite &&
-    item.queueStatus !== "awaiting_homologation" &&
-    item.queueStatus !== "homologation" &&
-    item.queueStatus !== "done" &&
-    item.queueStatus !== "cancelled";
-  const isResendCandidate =
-    item.queueStatus === "homologation_issues" ||
-    item.homologationStatus === "partially_approved";
+  const deadline = getHomologationDeadline(item.deploymentDate);
+  const baton = getConversionBaton(status);
+  const conversionAnalyst = formatConversionPersonName(item.assignedToName);
+  const implementerName = formatConversionPersonName(item.homologationAnalystName);
+  const workStageLabel = getConversionWorkStageLabel(stageDraft);
 
-  const handleNotesChange = (value: string) => {
-    setNotesDraft(value);
-    if (!canWrite) return;
-    if (notesTimerRef.current) clearTimeout(notesTimerRef.current);
-    notesTimerRef.current = setTimeout(async () => {
-      const previous = lastSavedNotesRef.current;
-      if (value === previous) return;
-      setSavingNotes(true);
-      const ok = await onUpdateNotes(item.id, value);
-      setSavingNotes(false);
-      if (ok) {
-        lastSavedNotesRef.current = value;
-      } else {
-        setNotesDraft(previous);
-        toast.error("Não foi possível salvar as observações. Alteração revertida.");
-      }
-    }, 700);
+  const batonText =
+    baton.holder === "conversion"
+      ? `Vez da Conversão · ${conversionAnalyst || "ninguém assumiu"}${
+          workStageLabel && status !== "pending" ? ` · ${workStageLabel}` : ""
+        }`
+      : baton.holder === "implementation"
+        ? `Vez do implantador · ${implementerName || "em aberto"}${
+            roundNumber ? ` (R#${roundNumber})` : ""
+          }`
+        : status === "approved"
+          ? `Aprovada pelo implantador${implementerName ? ` · ${implementerName}` : ""}`
+          : statusMeta.label;
+  const batonDotClass =
+    baton.holder === "conversion"
+      ? "bg-blue-500"
+      : baton.holder === "implementation"
+        ? "bg-violet-500"
+        : status === "cancelled"
+          ? "bg-slate-400"
+          : "bg-emerald-500";
+
+  // Ações disponíveis por estado
+  const canAssume = canWrite && !item.assignedTo && status === "pending";
+  const canSendRound =
+    canWrite && (status === "in_progress" || status === "homologation_issues");
+  const canComplete = canWrite && status === "approved";
+  const showWorkStage =
+    (status === "in_progress" || status === "homologation_issues") &&
+    canWrite &&
+    Boolean(onUpdateWorkStage);
+  const canTransfer = canWrite && !isClosed;
+  const canReturnToPending =
+    canWrite && status === "in_progress" && Boolean(item.assignedTo) && !hasRounds;
+  const canSeeRemove = canDelete && !item.assignedTo && !isClosed;
+  const removeBlocked = roundNumber > 0;
+  const canCancel = canWrite && !isClosed;
+  const hasMoreActions =
+    canTransfer || canReturnToPending || canSeeRemove || canCancel;
+
+  const sendLabel = roundNumber > 0 ? `Reenviar R#${roundNumber + 1}` : "Enviar p/ homologação";
+
+  const handleStageClick = async (stage: ConversionWorkStage) => {
+    if (!onUpdateWorkStage || savingStage) return;
+    const previous = stageDraft;
+    const next = previous === stage ? null : stage;
+    setStageDraft(next);
+    setSavingStage(true);
+    const ok = await onUpdateWorkStage(item.id, next);
+    setSavingStage(false);
+    if (!ok) setStageDraft(previous);
   };
 
   const handleTransferSubmit = async () => {
@@ -242,14 +327,58 @@ export function ConversionDetailDrawer({
     }
   };
 
-  const handleConfirmRemove = async () => {
-    setRemoving(true);
-    const ok = await onRemoveFromQueue(item.id, item.projectId);
-    setRemoving(false);
-    setConfirmRemoveOpen(false);
-    if (ok && !item.assignedTo) {
-      onOpenChange(false);
+  const handleConfirm = async () => {
+    if (!confirmAction) return;
+    setConfirming(true);
+    let ok = false;
+    switch (confirmAction) {
+      case "return":
+        // removeFromQueue com analista atribuído = devolve para Novas Conversões
+        ok = await onRemoveFromQueue(item.id, item.projectId);
+        break;
+      case "remove":
+        if (removeBlocked) {
+          toast.error(REMOVE_BLOCKED_HINT);
+          break;
+        }
+        ok = await onRemoveFromQueue(item.id, item.projectId);
+        if (ok) onOpenChange(false);
+        break;
+      case "cancel":
+        ok = await onUpdateStatus(item.id, "cancelled");
+        if (ok) toast.success("Conversão cancelada.");
+        else toast.error("Não foi possível cancelar a conversão.");
+        break;
     }
+    setConfirming(false);
+    setConfirmAction(null);
+  };
+
+  const togglePassword = (roundId: string) => {
+    setRevealedPasswords((prev) => {
+      const next = new Set(prev);
+      if (next.has(roundId)) next.delete(roundId);
+      else next.add(roundId);
+      return next;
+    });
+  };
+
+  const confirmCopy: Record<ConfirmAction, { title: string; description: string; label: string }> = {
+    return: {
+      title: "Voltar conversão para Novas Conversões?",
+      description: `O projeto ${item.clientName} voltará para Novas Conversões, sem analista atribuído.`,
+      label: "Voltar para Novas Conversões",
+    },
+    remove: {
+      title: "Remover projeto da fila de conversão?",
+      description: `O projeto ${item.clientName} será removido da fila de conversão e a etapa voltará para A Fazer.`,
+      label: "Remover da fila",
+    },
+    cancel: {
+      title: "Cancelar esta conversão?",
+      description: `A conversão de ${item.clientName} será marcada como cancelada e sairá da fila ativa. Rodadas e histórico são preservados.`,
+      label: "Cancelar conversão",
+    },
   };
 
   return (
@@ -257,60 +386,223 @@ export function ConversionDetailDrawer({
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent
           data-testid="conversion-detail-drawer"
-          className="flex max-h-[calc(100dvh-1rem)] w-[calc(100vw-1rem)] max-w-4xl flex-col overflow-hidden p-0 sm:h-[85dvh] sm:max-h-[820px]"
+          className="flex max-h-[calc(100dvh-1rem)] w-[calc(100vw-1rem)] max-w-4xl flex-col gap-0 overflow-hidden p-0 sm:h-[85dvh] sm:max-h-[820px] sm:p-0"
         >
           {/* Cabeçalho */}
-          <div className="border-b bg-muted/20 p-4 sm:px-6">
+          <div className="shrink-0 space-y-3 border-b bg-muted/20 p-4 sm:px-6">
             <DialogHeader className="space-y-1.5 text-left">
-              <div className="flex flex-wrap items-center gap-1.5 pr-7">
-                <Badge variant="outline" className={cn("text-xs", statusMeta.badgeClass)}>
+              <div className="flex flex-wrap items-center gap-1.5 pr-10">
+                <Badge variant="outline" className={cn("text-[11px]", statusMeta.badgeClass)}>
                   {statusMeta.label}
                 </Badge>
-                <Badge variant="outline" className={cn("text-xs", priorityMeta.badgeClass)}>
-                  Prioridade: {priorityMeta.label}
-                </Badge>
-                {item.currentRoundNumber ? (
-                  <Badge variant="secondary" className="text-xs">
-                    Rodada #{item.currentRoundNumber}
-                  </Badge>
-                ) : null}
-                {closedWithActive && (
+                {closedWithActive ? (
                   <Badge
                     variant="outline"
-                    className="border-amber-300 bg-amber-50 text-xs text-amber-800 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-300"
+                    className="border-amber-300 bg-amber-50 text-[11px] text-amber-800 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-300"
                   >
-                    Projeto Finalizado · Conversão Ativa
+                    Projeto finalizado · conversão ativa
                   </Badge>
-                )}
+                ) : item.priority <= 2 ? (
+                  <Badge variant="outline" className={cn("text-[11px]", priorityMeta.badgeClass)}>
+                    Prioridade {priorityMeta.label}
+                  </Badge>
+                ) : null}
               </div>
 
-              <DialogTitle className="break-words text-base font-bold sm:text-lg">
+              <DialogTitle className="break-words pr-10 text-base font-semibold">
                 {item.clientName || "Projeto"}
               </DialogTitle>
 
-              <DialogDescription className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-                {item.ticketNumber && (
-                  <EllevoTicketLink ticketNumber={item.ticketNumber} />
-                )}
-                {item.systemType && <span>Destino: <strong>{item.systemType}</strong></span>}
-                {item.legacySystem && <span>Origem: <strong>{item.legacySystem}</strong></span>}
-                {item.deploymentDate && (
+              <DialogDescription className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
+                {item.ticketNumber && <EllevoTicketLink ticketNumber={item.ticketNumber} />}
+                {(item.systemType || item.legacySystem) && (
                   <span>
-                    Prev. Implantação: <strong>{formatDateOnlyPtBr(item.deploymentDate)}</strong>
+                    <strong className="text-foreground">{item.systemType || "—"}</strong>
+                    {" ← "}
+                    {item.legacySystem || "legado não informado"}
                   </span>
                 )}
+                <span>
+                  Implantação:{" "}
+                  <strong className="text-foreground">
+                    {item.deploymentDate ? formatDateOnlyPtBr(item.deploymentDate) : "—"}
+                  </strong>
+                  {item.deploymentDate && !isClosed && (
+                    <span className={cn("ml-1", deadline.textClass)}>
+                      · homologação {deadline.label}
+                    </span>
+                  )}
+                </span>
               </DialogDescription>
             </DialogHeader>
+
+            <p
+              data-testid="conversion-baton"
+              className="flex items-center gap-2 text-xs font-medium text-foreground"
+            >
+              <span className={cn("h-2 w-2 shrink-0 rounded-full", batonDotClass)} />
+              {batonText}
+            </p>
+
+            {/* Barra de ações: 1 primária + Mais ações */}
+            <div className="flex flex-wrap items-center gap-2">
+              {canAssume && (
+                <Button
+                  type="button"
+                  size="sm"
+                  className="h-10 gap-1.5 text-xs sm:h-8"
+                  onClick={() => onAssignToMe(item)}
+                >
+                  <UserPlus className="h-3.5 w-3.5" />
+                  Assumir
+                </Button>
+              )}
+
+              {!canAssume && canSendRound && (
+                <Button
+                  type="button"
+                  size="sm"
+                  className="h-10 gap-1.5 text-xs sm:h-8"
+                  onClick={() => {
+                    onOpenChange(false);
+                    onOpenSendHomologation(item);
+                  }}
+                >
+                  <Send className="h-3.5 w-3.5" />
+                  {sendLabel}
+                </Button>
+              )}
+
+              {!canAssume && !canSendRound && canComplete && (
+                <Button
+                  type="button"
+                  size="sm"
+                  className="h-10 gap-1.5 bg-emerald-600 text-xs text-white hover:bg-emerald-700 sm:h-8"
+                  onClick={() => setCompleteOpen(true)}
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  Concluir conversão
+                </Button>
+              )}
+
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-10 gap-1.5 text-xs sm:h-8"
+                onClick={() => {
+                  onOpenChange(false);
+                  navigate(`/projects/${item.projectId}`);
+                }}
+              >
+                <ExternalLink className="h-3.5 w-3.5" />
+                Abrir projeto
+              </Button>
+
+              {hasMoreActions && (
+                <DropdownMenu modal={false}>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-10 gap-1.5 text-xs sm:h-8"
+                    >
+                      Mais ações
+                      <ChevronDown className="h-3.5 w-3.5" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" className="w-56">
+                    {canTransfer && (
+                      <DropdownMenuItem
+                        className="gap-2 text-xs"
+                        onSelect={() => {
+                          setActiveTab("details");
+                          setInlineAction("transfer");
+                        }}
+                      >
+                        <ArrowRightLeft className="h-3.5 w-3.5" />
+                        Transferir
+                      </DropdownMenuItem>
+                    )}
+                    {canTransfer && (
+                      <DropdownMenuItem
+                        className="gap-2 text-xs"
+                        onSelect={() => {
+                          setActiveTab("details");
+                          setInlineAction("engine");
+                        }}
+                      >
+                        <Cog className="h-3.5 w-3.5" />
+                        Solicitar motor
+                      </DropdownMenuItem>
+                    )}
+                    {canReturnToPending && (
+                      <DropdownMenuItem
+                        className="gap-2 text-xs"
+                        onSelect={() => setConfirmAction("return")}
+                      >
+                        <Undo2 className="h-3.5 w-3.5" />
+                        Voltar para Novas Conversões
+                      </DropdownMenuItem>
+                    )}
+                    {canSeeRemove &&
+                      (removeBlocked ? (
+                        <TooltipProvider>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <span className="block" title={REMOVE_BLOCKED_HINT}>
+                                <DropdownMenuItem
+                                  disabled
+                                  className="gap-2 text-xs"
+                                  data-testid="remove-from-queue-action"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                  Remover da fila
+                                </DropdownMenuItem>
+                              </span>
+                            </TooltipTrigger>
+                            <TooltipContent side="left" className="max-w-[220px] text-xs">
+                              {REMOVE_BLOCKED_HINT}
+                            </TooltipContent>
+                          </Tooltip>
+                        </TooltipProvider>
+                      ) : (
+                        <DropdownMenuItem
+                          className="gap-2 text-xs text-destructive focus:text-destructive"
+                          data-testid="remove-from-queue-action"
+                          onSelect={() => setConfirmAction("remove")}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          Remover da fila
+                        </DropdownMenuItem>
+                      ))}
+                    {canCancel && (
+                      <>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem
+                          className="gap-2 text-xs text-destructive focus:text-destructive"
+                          onSelect={() => setConfirmAction("cancel")}
+                        >
+                          <Ban className="h-3.5 w-3.5" />
+                          Cancelar conversão
+                        </DropdownMenuItem>
+                      </>
+                    )}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+            </div>
           </div>
 
           {/* Abas */}
           <Tabs
             value={activeTab}
-            onValueChange={setActiveTab}
+            onValueChange={(tab) => setActiveTab(normalizeDrawerTab(tab))}
             className="flex min-h-0 flex-1 flex-col"
           >
-            <div className="border-b px-4 py-2 sm:px-6">
-              <TabsList className="grid h-auto w-full grid-cols-2 gap-1 sm:grid-cols-4">
+            <div className="shrink-0 border-b px-4 py-2 sm:px-6">
+              <TabsList className="grid h-auto w-full grid-cols-3 gap-1">
                 <TabsTrigger value="details" className="min-h-9 gap-1.5 text-xs">
                   <Layers className="h-3.5 w-3.5" />
                   Detalhes
@@ -319,10 +611,6 @@ export function ConversionDetailDrawer({
                   <Send className="h-3.5 w-3.5" />
                   Rodadas ({rounds.length})
                 </TabsTrigger>
-                <TabsTrigger value="feed" className="min-h-9 gap-1.5 text-xs">
-                  <MessageSquare className="h-3.5 w-3.5" />
-                  Feed ({posts.length})
-                </TabsTrigger>
                 <TabsTrigger value="history" className="min-h-9 gap-1.5 text-xs">
                   <History className="h-3.5 w-3.5" />
                   Histórico ({events.length})
@@ -330,109 +618,19 @@ export function ConversionDetailDrawer({
               </TabsList>
             </div>
 
-            {/* ABA 1: DETALHES & AÇÕES */}
+            {/* ABA 1: DETALHES */}
             <TabsContent
               value="details"
               className="mt-0 min-h-0 flex-1 overflow-y-auto p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:p-6"
             >
               <div className="space-y-4">
-                {/* Barra de ações principais */}
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="h-10 gap-1.5 text-xs sm:h-9"
-                    onClick={() => {
-                      onOpenChange(false);
-                      navigate(`/projects/${item.projectId}`);
-                    }}
-                  >
-                    <ExternalLink className="h-3.5 w-3.5" />
-                    Abrir Projeto
-                  </Button>
-
-                  {canWrite && !item.assignedTo && item.queueStatus === "pending" && (
-                    <Button
-                      type="button"
-                      size="sm"
-                      className="h-10 gap-1.5 text-xs sm:h-9"
-                      onClick={() => onAssignToMe(item)}
-                    >
-                      <UserPlus className="h-3.5 w-3.5" />
-                      Assumir Conversão
-                    </Button>
-                  )}
-
-                  {canSendRound && (
-                    <Button
-                      type="button"
-                      size="sm"
-                      className="h-10 gap-1.5 bg-indigo-600 text-xs text-white hover:bg-indigo-700 sm:h-9"
-                      onClick={() => {
-                        onOpenChange(false);
-                        onOpenSendHomologation(item);
-                      }}
-                    >
-                      <Send className="h-3.5 w-3.5" />
-                      {isResendCandidate
-                        ? `Retomar / Reenviar Rodada #${(item.currentRoundNumber || 0) + 1}`
-                        : "Enviar para Homologação"}
-                    </Button>
-                  )}
-
-                  {canWrite && item.queueStatus !== "done" && item.queueStatus !== "cancelled" && (
-                    <>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        className="h-10 gap-1.5 text-xs sm:h-9"
-                        onClick={() =>
-                          setInlineAction(inlineAction === "transfer" ? "none" : "transfer")
-                        }
-                      >
-                        <ArrowRightLeft className="h-3.5 w-3.5" />
-                        Transferir
-                      </Button>
-
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        className="h-10 gap-1.5 text-xs sm:h-9"
-                        onClick={() =>
-                          setInlineAction(inlineAction === "engine" ? "none" : "engine")
-                        }
-                      >
-                        <Cog className="h-3.5 w-3.5" />
-                        Solicitar Motor
-                      </Button>
-                    </>
-                  )}
-
-                  {(canDelete || (canWrite && Boolean(item.assignedTo))) &&
-                    item.queueStatus !== "done" && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        className="h-10 gap-1.5 text-xs text-destructive hover:bg-destructive/10 sm:h-9"
-                        onClick={() => setConfirmRemoveOpen(true)}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                        {item.assignedTo ? "Devolver p/ Fila" : "Remover da Fila"}
-                      </Button>
-                    )}
-                </div>
-
                 {/* Painel inline: Transferir */}
                 {inlineAction === "transfer" && (
-                  <div className="space-y-3 rounded-lg border bg-muted/25 p-3">
-                    <p className="text-xs font-semibold">Transferir Responsável</p>
+                  <div className="space-y-3 rounded-xl border bg-muted/25 p-3">
+                    <p className="text-sm font-semibold">Transferir responsável</p>
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                       <Select value={transferUserId} onValueChange={setTransferUserId}>
-                        <SelectTrigger className="h-11 text-base sm:h-9 sm:text-sm">
+                        <SelectTrigger className="h-10 text-base sm:h-8 sm:text-xs">
                           <SelectValue placeholder="Selecione o analista" />
                         </SelectTrigger>
                         <SelectContent>
@@ -448,8 +646,8 @@ export function ConversionDetailDrawer({
                       <Input
                         value={transferNotes}
                         onChange={(e) => setTransferNotes(e.target.value)}
-                        placeholder="Motivo / observação da transferência (opcional)"
-                        className="h-11 text-base sm:h-9 sm:text-sm"
+                        placeholder="Motivo da transferência (opcional)"
+                        className="h-10 text-base sm:h-8 sm:text-xs"
                       />
                     </div>
                     <div className="flex justify-end gap-2">
@@ -457,6 +655,7 @@ export function ConversionDetailDrawer({
                         type="button"
                         variant="ghost"
                         size="sm"
+                        className="h-8 text-xs"
                         onClick={() => setInlineAction("none")}
                       >
                         Cancelar
@@ -464,11 +663,12 @@ export function ConversionDetailDrawer({
                       <Button
                         type="button"
                         size="sm"
+                        className="h-8 text-xs"
                         disabled={transferring || !transferUserId}
                         onClick={handleTransferSubmit}
                       >
                         {transferring && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
-                        Confirmar Transferência
+                        Confirmar transferência
                       </Button>
                     </div>
                   </div>
@@ -476,11 +676,9 @@ export function ConversionDetailDrawer({
 
                 {/* Painel inline: Solicitar Motor */}
                 {inlineAction === "engine" && (
-                  <div className="space-y-3 rounded-lg border bg-muted/25 p-3">
+                  <div className="space-y-3 rounded-xl border bg-muted/25 p-3">
                     <div className="flex items-center justify-between gap-2">
-                      <p className="text-xs font-semibold">
-                        Solicitar Criação / Ajuste de Motor de Conversão
-                      </p>
+                      <p className="text-sm font-semibold">Solicitar criação / ajuste de motor</p>
                       <Link
                         to="/conversion/engines"
                         className="text-xs text-primary hover:underline"
@@ -493,13 +691,14 @@ export function ConversionDetailDrawer({
                       onChange={(e) => setEngineNotes(e.target.value)}
                       placeholder="Descreva banco de origem, tabelas críticas ou necessidades do motor..."
                       rows={3}
-                      className="text-base sm:text-sm"
+                      className="text-base sm:text-xs"
                     />
                     <div className="flex justify-end gap-2">
                       <Button
                         type="button"
                         variant="ghost"
                         size="sm"
+                        className="h-8 text-xs"
                         onClick={() => setInlineAction("none")}
                       >
                         Cancelar
@@ -507,53 +706,68 @@ export function ConversionDetailDrawer({
                       <Button
                         type="button"
                         size="sm"
+                        className="h-8 text-xs"
                         disabled={isRequesting}
                         onClick={handleRequestEngineSubmit}
                       >
                         {isRequesting && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
-                        Enviar Solicitação
+                        Enviar solicitação
                       </Button>
                     </div>
                   </div>
                 )}
 
-                {/* Metadados + Controles Inline */}
-                <div className="grid grid-cols-1 gap-3 rounded-lg border p-3 sm:grid-cols-3">
-                  <div className="space-y-1">
-                    <Label className="text-[11px] text-muted-foreground">
-                      Status da Fila
-                    </Label>
-                    <Select
-                      value={item.queueStatus}
-                      disabled={!canWrite}
-                      onValueChange={(val) => onUpdateStatus(item.id, val)}
+                {/* Etapa da conversão (subetapa operacional) */}
+                {showWorkStage && (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center gap-2">
+                      <span className="text-[11px] text-muted-foreground">Etapa da conversão</span>
+                      {savingStage && (
+                        <Loader2 className="h-3 w-3 animate-spin text-muted-foreground" />
+                      )}
+                    </div>
+                    <div
+                      role="radiogroup"
+                      aria-label="Etapa da conversão"
+                      data-testid="conversion-work-stage"
+                      className="grid grid-cols-3 gap-1 rounded-lg border bg-muted/30 p-1 sm:inline-grid"
                     >
-                      <SelectTrigger className="h-10 text-base sm:h-9 sm:text-xs">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="pending">Aguardando</SelectItem>
-                        <SelectItem value="in_progress">Em Andamento</SelectItem>
-                        <SelectItem value="awaiting_homologation">Aguardando Homologação</SelectItem>
-                        <SelectItem value="homologation">Em Homologação</SelectItem>
-                        <SelectItem value="homologation_issues">Com Inconsistências</SelectItem>
-                        <SelectItem value="approved">Aprovada</SelectItem>
-                        <SelectItem value="done">Concluída</SelectItem>
-                        <SelectItem value="cancelled">Cancelada</SelectItem>
-                      </SelectContent>
-                    </Select>
+                      {CONVERSION_WORK_STAGES.map((stage) => {
+                        const active = stageDraft === stage.key;
+                        return (
+                          <button
+                            key={stage.key}
+                            type="button"
+                            role="radio"
+                            aria-checked={active}
+                            title={stage.description}
+                            disabled={savingStage}
+                            onClick={() => handleStageClick(stage.key)}
+                            className={cn(
+                              "h-10 rounded-md px-3 text-xs transition-colors disabled:opacity-60 sm:h-8",
+                              active
+                                ? "bg-background font-semibold text-foreground shadow-sm ring-1 ring-blue-500/40"
+                                : "text-muted-foreground hover:bg-background/60 hover:text-foreground",
+                            )}
+                          >
+                            {stage.label}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
+                )}
 
+                {/* Metadados */}
+                <div className="grid grid-cols-1 gap-3 rounded-xl border bg-card p-3 sm:grid-cols-3">
                   <div className="space-y-1">
-                    <Label className="text-[11px] text-muted-foreground">
-                      Prioridade
-                    </Label>
+                    <Label className="text-[11px] text-muted-foreground">Prioridade</Label>
                     <Select
                       value={String(item.priority)}
-                      disabled={!canWrite}
+                      disabled={!canWrite || isClosed}
                       onValueChange={(val) => onUpdatePriority(item.id, Number(val))}
                     >
-                      <SelectTrigger className="h-10 text-base sm:h-9 sm:text-xs">
+                      <SelectTrigger className="h-10 text-base sm:h-8 sm:text-xs">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -565,48 +779,45 @@ export function ConversionDetailDrawer({
                       </SelectContent>
                     </Select>
                   </div>
-
+                  <div className="space-y-1 text-xs">
+                    <span className="block text-[11px] text-muted-foreground">Na fila desde</span>
+                    <p className="font-medium">{formatDateOnlyPtBr(item.sentAt)}</p>
+                  </div>
                   <div className="space-y-1 text-xs">
                     <span className="block text-[11px] text-muted-foreground">
-                      Responsáveis
+                      Homologação
                     </span>
-                    <p>
-                      Conversão:{" "}
-                      <strong>{item.assignedToName || "Não atribuído"}</strong>
-                    </p>
-                    <p>
-                      Homologação:{" "}
-                      <strong>{item.homologationAnalystName || "Em aberto"}</strong>
-                    </p>
-                    <p className="text-[11px] text-muted-foreground">
-                      Na fila desde {formatDateOnlyPtBr(item.sentAt)}
+                    <p className="font-medium">
+                      {roundNumber > 0 ? `Rodada #${roundNumber}` : "Nenhuma rodada enviada"}
+                      {item.lastHomologationScope ? (
+                        <span className="text-muted-foreground"> · {item.lastHomologationScope}</span>
+                      ) : null}
                     </p>
                   </div>
                 </div>
 
-                {/* Observações inline com debounce + rollback */}
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <Label htmlFor="drawer-notes" className="text-xs font-medium">
-                      Observações Técnicas da Conversão
-                    </Label>
-                    {savingNotes && (
-                      <span className="flex items-center gap-1 text-[11px] text-muted-foreground">
-                        <Loader2 className="h-3 w-3 animate-spin" />
-                        Salvando...
-                      </span>
-                    )}
-                  </div>
-                  <Textarea
-                    id="drawer-notes"
-                    value={notesDraft}
-                    onChange={(e) => handleNotesChange(e.target.value)}
-                    disabled={!canWrite}
-                    rows={4}
-                    placeholder="Anotações sobre backup, scripts, tabelas pendentes ou particularidades do cartório..."
-                    className="text-base sm:text-sm"
+                {/* Feed da conversão (antiga aba "Feed") */}
+                <section data-testid="conversion-feed-section" className="space-y-3 pt-1">
+                  <p className="text-xs font-medium">
+                    Feed da conversão{" "}
+                    <span className="font-normal text-muted-foreground">({posts.length})</span>
+                  </p>
+                  {canWrite && (
+                    <NewPostForm
+                      onSubmit={(params) => createPost({ ...params, queueId: item.id })}
+                      uploadImage={uploadImage}
+                      authorName={currentUserName}
+                      queueId={item.id}
+                    />
+                  )}
+                  <ConversionPostFeed
+                    posts={posts}
+                    loading={postsLoading}
+                    onDelete={canWrite ? deletePost : undefined}
+                    currentUserId={currentUserId}
+                    readOnly={!canWrite}
                   />
-                </div>
+                </section>
               </div>
             </TabsContent>
 
@@ -620,42 +831,46 @@ export function ConversionDetailDrawer({
                   <Loader2 className="h-6 w-6 animate-spin text-primary" />
                 </div>
               ) : rounds.length === 0 ? (
-                <div className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
+                <div className="rounded-xl border border-dashed p-8 text-center text-xs text-muted-foreground">
                   Nenhuma rodada de homologação enviada ainda.
                 </div>
               ) : (
                 <div className="space-y-3">
                   {rounds.map((round) => {
                     const rMeta = HOMOLOGATION_ROUND_STATUS_META[round.status];
+                    const revealed = revealedPasswords.has(round.id);
                     return (
-                      <div key={round.id} className="space-y-2.5 rounded-lg border bg-card p-3.5">
+                      <div key={round.id} className="space-y-2.5 rounded-xl border bg-card p-3.5">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-sm font-bold">
+                            <span className="text-sm font-semibold">
                               Rodada #{round.round_number}
                             </span>
-                            <Badge variant="outline" className={cn("text-xs", rMeta.badgeClass)}>
-                              {rMeta.label}
+                            <Badge variant="outline" className={cn("text-[11px]", rMeta?.badgeClass)}>
+                              {ROUND_STATUS_LABELS[round.status] ?? rMeta?.label ?? round.status}
                             </Badge>
-                            <Badge variant="secondary" className="text-xs">
+                            <span className="text-[11px] text-muted-foreground">
                               {round.scope_label}
-                            </Badge>
+                            </span>
                           </div>
-                          <span className="text-xs text-muted-foreground">
-                            Enviada em {format(new Date(round.sent_at), "dd/MM/yyyy HH:mm", { locale: ptBR })} por{" "}
-                            <strong>{round.sent_by_name}</strong>
+                          <span className="text-[11px] text-muted-foreground">
+                            Enviada em{" "}
+                            {format(new Date(round.sent_at), "dd/MM/yyyy HH:mm", { locale: ptBR })}{" "}
+                            por <strong>{formatConversionPersonName(round.sent_by_name)}</strong>
                           </span>
                         </div>
 
                         <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                          {round.assigned_analyst_name && (
-                            <span>
-                              Implantador: <strong>{round.assigned_analyst_name}</strong>
-                            </span>
-                          )}
+                          <span>
+                            Implantador:{" "}
+                            <strong>
+                              {formatConversionPersonName(round.assigned_analyst_name) ||
+                                "fila geral"}
+                            </strong>
+                          </span>
                           {round.ellevo_os_number && (
                             <span>
-                              OS Ellevo: <strong>#{round.ellevo_os_number}</strong>
+                              Nº Chamado: <strong>#{round.ellevo_os_number}</strong>
                             </span>
                           )}
                           {round.portal_url && (
@@ -666,7 +881,7 @@ export function ConversionDetailDrawer({
                                 rel="noreferrer"
                                 className="font-medium text-primary hover:underline"
                               >
-                                Portal de Homologação
+                                Portal de homologação
                               </a>
                               <button
                                 type="button"
@@ -680,10 +895,38 @@ export function ConversionDetailDrawer({
                               </button>
                             </span>
                           )}
+                          {round.homologation_username && (
+                            <span>
+                              Usuário: <strong>{round.homologation_username}</strong>
+                            </span>
+                          )}
+                          {round.homologation_password && (
+                            <span className="inline-flex items-center gap-1">
+                              Senha:{" "}
+                              <strong
+                                className="font-mono"
+                                data-testid={`round-password-${round.id}`}
+                              >
+                                {revealed ? round.homologation_password : "••••••"}
+                              </strong>
+                              <button
+                                type="button"
+                                onClick={() => togglePassword(round.id)}
+                                aria-label={revealed ? "Ocultar senha" : "Revelar senha"}
+                                className="text-muted-foreground hover:text-foreground"
+                              >
+                                {revealed ? (
+                                  <EyeOff className="h-3 w-3" />
+                                ) : (
+                                  <Eye className="h-3 w-3" />
+                                )}
+                              </button>
+                            </span>
+                          )}
                         </div>
 
                         {round.delivery_notes && (
-                          <p className="rounded bg-muted/40 p-2 text-xs text-foreground">
+                          <p className="whitespace-pre-wrap rounded-lg bg-muted/40 p-2 text-xs text-foreground">
                             <strong>Entrega:</strong> {round.delivery_notes}
                           </p>
                         )}
@@ -707,9 +950,10 @@ export function ConversionDetailDrawer({
                         )}
 
                         {round.review_summary_html && (
-                          <div className="space-y-1 rounded-md border bg-muted/20 p-2.5">
+                          <div className="space-y-1 rounded-lg border bg-muted/20 p-2.5">
                             <p className="text-[11px] font-semibold text-muted-foreground">
-                              Parecer de {round.reviewed_by_name || "Implantador"}
+                              Parecer de{" "}
+                              {formatConversionPersonName(round.reviewed_by_name) || "implantador"}
                               {round.reviewed_at
                                 ? ` (${format(new Date(round.reviewed_at), "dd/MM/yyyy HH:mm", { locale: ptBR })})`
                                 : ""}
@@ -736,7 +980,7 @@ export function ConversionDetailDrawer({
                             {round.items.map((it) => (
                               <div
                                 key={it.id}
-                                className="flex items-start justify-between gap-2 rounded border px-2.5 py-1.5 text-xs"
+                                className="flex items-start justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-xs"
                               >
                                 <div className="min-w-0 flex-1">
                                   {it.routine_name && (
@@ -773,33 +1017,7 @@ export function ConversionDetailDrawer({
               )}
             </TabsContent>
 
-            {/* ABA 3: FEED & NOTAS */}
-            <TabsContent
-              value="feed"
-              className="mt-0 min-h-0 flex-1 overflow-y-auto p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:p-6"
-            >
-              <div className="space-y-4">
-                {canWrite && (
-                  <NewPostForm
-                    onSubmit={(params) =>
-                      createPost({ ...params, queueId: item.id })
-                    }
-                    uploadImage={uploadImage}
-                    authorName={currentUserName}
-                    queueId={item.id}
-                  />
-                )}
-                <ConversionPostFeed
-                  posts={posts}
-                  loading={postsLoading}
-                  onDelete={canWrite ? deletePost : undefined}
-                  currentUserId={currentUserId}
-                  readOnly={!canWrite}
-                />
-              </div>
-            </TabsContent>
-
-            {/* ABA 4: HISTÓRICO */}
+            {/* ABA 3: HISTÓRICO */}
             <TabsContent
               value="history"
               className="mt-0 min-h-0 flex-1 overflow-y-auto p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:p-6"
@@ -809,13 +1027,13 @@ export function ConversionDetailDrawer({
                   <Loader2 className="h-6 w-6 animate-spin text-primary" />
                 </div>
               ) : events.length === 0 ? (
-                <p className="py-8 text-center text-sm text-muted-foreground">
+                <p className="py-8 text-center text-xs text-muted-foreground">
                   Nenhum evento registrado.
                 </p>
               ) : (
                 <div className="space-y-2.5">
                   {events.map((ev) => (
-                    <div key={ev.id} className="rounded-lg border bg-card p-3 text-xs">
+                    <div key={ev.id} className="rounded-xl border bg-card p-3 text-xs">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="font-semibold text-foreground">
                           {ev.performedByName}
@@ -850,37 +1068,47 @@ export function ConversionDetailDrawer({
         </DialogContent>
       </Dialog>
 
-      {/* Confirmação de remoção / devolução (substitui confirm() nativo) */}
-      <AlertDialog open={confirmRemoveOpen} onOpenChange={setConfirmRemoveOpen}>
+      <CompleteConversionDialog
+        open={completeOpen}
+        onOpenChange={setCompleteOpen}
+        item={item}
+      />
+
+      {/* Confirmação das ações sensíveis (substitui confirm() nativo) */}
+      <AlertDialog
+        open={confirmAction !== null}
+        onOpenChange={(next) => {
+          if (!next && !confirming) setConfirmAction(null);
+        }}
+      >
         <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle className="flex items-center gap-2">
-              <AlertTriangle className="h-5 w-5 text-destructive" />
-              {item.assignedTo
-                ? "Devolver conversão para Aguardando?"
-                : "Remover projeto da fila de conversão?"}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              {item.assignedTo
-                ? `O projeto ${item.clientName} voltará para a fila de Aguardando sem analista atribuído.`
-                : `O projeto ${item.clientName} será removido da fila de conversão e a etapa voltará para A Fazer.`}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={removing}>Cancelar</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={handleConfirmRemove}
-              disabled={removing}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-            >
-              {removing ? (
-                <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
-              ) : (
-                <CheckCircle2 className="mr-1.5 h-4 w-4" />
-              )}
-              Confirmar
-            </AlertDialogAction>
-          </AlertDialogFooter>
+          {confirmAction && (
+            <>
+              <AlertDialogHeader>
+                <AlertDialogTitle className="flex items-center gap-2">
+                  <AlertTriangle className="h-5 w-5 text-destructive" />
+                  {confirmCopy[confirmAction].title}
+                </AlertDialogTitle>
+                <AlertDialogDescription>
+                  {confirmCopy[confirmAction].description}
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel disabled={confirming}>Voltar</AlertDialogCancel>
+                <AlertDialogAction
+                  onClick={(e) => {
+                    e.preventDefault();
+                    void handleConfirm();
+                  }}
+                  disabled={confirming}
+                  className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                >
+                  {confirming && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
+                  {confirmCopy[confirmAction].label}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </>
+          )}
         </AlertDialogContent>
       </AlertDialog>
     </>

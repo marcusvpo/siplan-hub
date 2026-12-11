@@ -129,13 +129,13 @@ export default function CustomerTimeline() {
         project: p.system_type,
       });
     }
-    // Go Live (Planned)
+    // Implantação (prevista)
     if (p.go_live_date) {
       technicalEvents.push({
         id: `golive-${p.id}`,
         date: new Date(p.go_live_date),
         type: "technical",
-        title: "Previsão de Go-Live",
+        title: "Previsão de Implantação",
         description: "Data planejada para virada de chave.",
         author: "Implantação",
         icon: CalendarCheck,

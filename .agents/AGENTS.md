@@ -54,8 +54,22 @@ Antes de considerar uma nova tela, rota ou módulo concluído, verifique todos o
 O arquivo `docs/CONHECIMENTO_PROCESSOS_E_OPERACAO_HUB.md` é a **fonte única da verdade prática e operacional do Siplan HUB**.
 
 - **Consulta Prévia Obrigatória:** Antes de propor alterações, criar automações, definir regras de transição ou supor premissas sobre etapas, responsáveis, telas ou fluxos de trabalho, toda IA **deve consultar obrigatoriamente** esse documento. Não faça suposições às cegas sobre quem faz o quê ou como funcionam os processos reais.
-- **Responsabilidades e Regras Reais:** O documento documenta a Matriz RACI real dos analistas (Alex Silva, Bruno Fernandes, Ademar Souza, Luciane Lima, Hugo Januário, Maria Santos, Lunna Santana, Julio Araujo, Rodrigo Brites, Ricardo Vieira, etc.), as janelas temporais inflexíveis (Sexta-feira limite vs. Segunda-feira Go-Live), o ciclo padrão de 2 semanas úteis (10 dias úteis, iniciando no próximo dia útil após o término da Fase 1) de Pós-Implantação em grupos de WhatsApp e a transição para o suporte 0800 (Ellevo).
+- **Responsabilidades e Regras Reais:** O documento documenta a Matriz RACI real dos analistas (Alex Silva, Bruno Fernandes, Ademar Souza, Luciane Lima, Hugo Januário, Maria Santos, Lunna Santana, Julio Araujo, Rodrigo Brites, Ricardo Vieira, etc.), as janelas temporais inflexíveis (Sexta-feira limite vs. Segunda-feira de início da Implantação), o ciclo padrão de 2 semanas úteis (10 dias úteis, iniciando no próximo dia útil após o término da Fase 1) de Pós-Implantação em grupos de WhatsApp e a transição para o suporte 0800 (Ellevo).
 - **Auto-Alimentação Contínua:** Sempre que uma tarefa modificar fluxos operacionais, criar ou reorganizar telas, alterar responsáveis ou regras de negócio, a IA atuante deve **obrigatoriamente atualizar** `docs/CONHECIMENTO_PROCESSOS_E_OPERACAO_HUB.md`, mantendo o repositório perpetuamente sincronizado e inteligente para as próximas sessões.
+
+## 🗣️ Vocabulário Obrigatório
+
+Use sempre o vocabulário real do processo em telas, documentação, mensagens e instruções de IA:
+
+| Não usar | Usar |
+| --- | --- |
+| Go-Live / Go Live / GoLive | **Implantação** (a data é o "início da Implantação" / "Implantação Fase 1") |
+| Pós Go-Live / Pós-Go-Live | **Pós-Implantação** |
+| OS, OS Ellevo, Nº OS, Ticket (como nome de chamado) | **Nº Chamado** ou **Chamado 0800** (sem citar "Ellevo" em rótulos de tela) |
+| Nextcloud | não usar (não existe no processo) |
+
+- **Prazo da homologação de conversão:** último dia útil antes do início da Implantação Fase 1.
+- **Não invente termos** que o processo real não usa. Identificadores de código existentes (ex.: `ellevo_os_number`, `issue_kind = 'post_golive'`) não mudam.
 
 
 Referência detalhada: `docs/PERMISSOES_RBAC.md`. A sincronização com a tela inicial também está documentada em `docs/MANUAL_DESENVOLVEDOR.md`.

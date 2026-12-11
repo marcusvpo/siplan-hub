@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams, Link } from "react-router-dom";
 import {
   useConversionQueue,
   type ConversionQueueItem,
 } from "@/hooks/useConversionQueue";
 import { useConversionIssues } from "@/hooks/useConversionIssues";
-import { useConversionEnginesCatalogSummary } from "@/hooks/useConversionEngines";
+import { useTeamAreas } from "@/hooks/useTeamAreas";
 import { useAuth } from "@/hooks/useAuth";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -21,31 +21,50 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
-  Database,
-  Search,
-  Clock,
-  PlayCircle,
-  Send,
-  AlertTriangle,
-  CheckCircle2,
-  Loader2,
+  ArrowRight,
   Cog,
-  X,
-  RefreshCw,
   Columns3,
+  Database,
   List,
-  Layers,
+  Loader2,
+  RefreshCw,
+  Search,
 } from "lucide-react";
 import { ConversionQueueBoard } from "@/components/conversion/ConversionQueueBoard";
+import {
+  ConversionTeamBar,
+  type ConversionAssigneeFilter,
+} from "@/components/conversion/ConversionTeamBar";
 import { ConversionHomologationsTab } from "@/components/conversion/ConversionHomologationsTab";
 import { ConversionIssuesTab } from "@/components/conversion/ConversionIssuesTab";
+import { ConversionFinishedTab } from "@/components/conversion/ConversionFinishedTab";
 import { ConversionDetailDrawer } from "@/components/conversion/ConversionDetailDrawer";
 import { SendHomologationRoundDialog } from "@/components/conversion/SendHomologationRoundDialog";
+import {
+  buildFinishedGroups,
+  countOpenIssuesByProject,
+  getConversionBaton,
+  getConversionWorkStageLabel,
+  isActiveConversionQueueItem,
+  type ConversionWorkStage,
+} from "@/utils/conversion-queue-status";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
+const TABS = ["queue", "homologations", "issues", "finished"] as const;
+const ASSIGNEE_PARAM = "analista";
+
+function matchesAssignee(
+  assignedTo: string | null | undefined,
+  filter: ConversionAssigneeFilter,
+): boolean {
+  if (filter === "all") return true;
+  if (filter === "unassigned") return !assignedTo;
+  return assignedTo === filter;
+}
+
 export default function Conversion() {
-  const { user, fullName } = useAuth();
+  const { user, fullName, teams, permissionsLoaded } = useAuth();
   const { hasPermission } = usePermissions();
   const isMobile = useIsMobile();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -62,32 +81,25 @@ export default function Conversion() {
 
   const {
     queue,
-    homologationQueue,
-    kpis,
     loading,
     assignToMe,
     transferTo,
     updateQueueStatus,
     updatePriority,
-    updateNotes,
+    updateWorkStage,
     removeFromQueue,
     refetch,
   } = useConversionQueue({ userId: currentUserId });
 
   const { issues = [] } = useConversionIssues();
-  const { catalog: engineCatalog } = useConversionEnginesCatalogSummary();
+  const { members = [] } = useTeamAreas();
 
   const initialTab = searchParams.get("tab") || "queue";
-  const [activeTab, setActiveTab] = useState(
-    ["queue", "homologations", "issues"].includes(initialTab)
-      ? initialTab
-      : "queue",
+  const [activeTab, setActiveTab] = useState<string>(
+    (TABS as readonly string[]).includes(initialTab) ? initialTab : "queue",
   );
   const [searchQuery, setSearchQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState("all");
   const [systemFilter, setSystemFilter] = useState("all");
-  const [onlyMine, setOnlyMine] = useState(false);
-  const [showCompleted, setShowCompleted] = useState(false);
   const [viewMode, setViewMode] = useState<"kanban" | "list">("kanban");
   const [isRefreshing, setIsRefreshing] = useState(false);
 
@@ -96,10 +108,36 @@ export default function Conversion() {
     null,
   );
 
+  const isConversionMember = Array.isArray(teams) && teams.includes("conversion");
+
+  // Filtro por responsável sincronizado com ?analista= (sempre por id / assignedTo).
+  // "all" é gravado explicitamente na URL para não reativar a visão padrão do analista.
+  const assigneeFilter: ConversionAssigneeFilter =
+    searchParams.get(ASSIGNEE_PARAM) || "all";
+
+  const handleAssigneeChange = (next: ConversionAssigneeFilter) => {
+    const params = new URLSearchParams(searchParams);
+    params.set(ASSIGNEE_PARAM, next);
+    setSearchParams(params, { replace: true });
+  };
+
+  // Visão padrão: quem é da Conversão abre direto na própria fila (uma vez por montagem)
+  const defaultAssigneeAppliedRef = useRef(false);
+  useEffect(() => {
+    if (defaultAssigneeAppliedRef.current) return;
+    // Aguarda o perfil (teams) carregar antes de decidir a visão padrão
+    if (!currentUserId || permissionsLoaded === false) return;
+    defaultAssigneeAppliedRef.current = true;
+    if (searchParams.has(ASSIGNEE_PARAM) || !isConversionMember) return;
+    const params = new URLSearchParams(searchParams);
+    params.set(ASSIGNEE_PARAM, currentUserId);
+    setSearchParams(params, { replace: true });
+  }, [currentUserId, isConversionMember, permissionsLoaded, searchParams, setSearchParams]);
+
   // Deep-link via URL (?projectId=... & ?tab=...)
   useEffect(() => {
     const urlTab = searchParams.get("tab");
-    if (urlTab && ["queue", "homologations", "issues"].includes(urlTab)) {
+    if (urlTab && (TABS as readonly string[]).includes(urlTab)) {
       setActiveTab(urlTab);
     }
     const urlProjectId = searchParams.get("projectId");
@@ -116,64 +154,76 @@ export default function Conversion() {
     [queue, selectedItemId],
   );
 
+  const teamMembers = useMemo(
+    () =>
+      members
+        .filter((member) => member.area === "conversion")
+        .map((member) => ({ id: member.id, name: member.name })),
+    [members],
+  );
+
+  const nonCancelledQueue = useMemo(
+    () => queue.filter((item) => item.queueStatus !== "cancelled"),
+    [queue],
+  );
+
   const systemOptions = useMemo(() => {
     const set = new Set<string>();
-    queue.forEach((item) => {
+    nonCancelledQueue.forEach((item) => {
       if (item.systemType) set.add(item.systemType);
     });
     return Array.from(set).sort();
-  }, [queue]);
+  }, [nonCancelledQueue]);
 
+  // Itens não cancelados filtrados por responsável, busca e sistema (base de Fila e Homologações)
   const filteredQueue = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return queue.filter((item) => {
-      if (item.queueStatus === "cancelled") return false;
-      if (onlyMine && item.assignedTo !== currentUserId) return false;
-      const matchesSystem =
-        systemFilter === "all" || item.systemType === systemFilter;
-      const matchesSearch =
-        !q ||
-        item.clientName?.toLowerCase().includes(q) ||
-        item.ticketNumber?.toLowerCase().includes(q) ||
-        item.legacySystem?.toLowerCase().includes(q) ||
-        item.assignedToName?.toLowerCase().includes(q) ||
-        item.homologationAnalystName?.toLowerCase().includes(q);
-      return matchesSystem && matchesSearch;
+    return nonCancelledQueue.filter((item) => {
+      if (!matchesAssignee(item.assignedTo, assigneeFilter)) return false;
+      if (systemFilter !== "all" && item.systemType !== systemFilter) return false;
+      if (!q) return true;
+      return [
+        item.clientName,
+        item.ticketNumber,
+        item.legacySystem,
+        item.systemType,
+        item.assignedToName,
+        item.homologationAnalystName,
+        getConversionWorkStageLabel(item.workStage),
+      ].some((value) => value?.toLowerCase().includes(q));
     });
-  }, [queue, searchQuery, systemFilter, onlyMine, currentUserId]);
+  }, [nonCancelledQueue, searchQuery, systemFilter, assigneeFilter]);
+
+  // Fila: só o trabalho ativo da Conversão (sem pendentes pausadas ou com Implantação iniciada)
+  const queueCount = useMemo(
+    () => filteredQueue.filter((item) => isActiveConversionQueueItem(item)).length,
+    [filteredQueue],
+  );
+
+  const finishedWithIssuesCount = useMemo(
+    () =>
+      buildFinishedGroups(filteredQueue, countOpenIssuesByProject(issues)).withIssues
+        .length,
+    [filteredQueue, issues],
+  );
+
+  const withImplementerCount = useMemo(
+    () =>
+      filteredQueue.filter(
+        (item) => getConversionBaton(item.queueStatus).holder === "implementation",
+      ).length,
+    [filteredQueue],
+  );
 
   const activeIssuesCount = useMemo(
     () =>
-      issues.filter((i) => i.status === "open" || i.status === "in_progress")
-        .length,
-    [issues],
-  );
-
-  const activeQueueVisibleCount = useMemo(
-    () =>
-      filteredQueue.filter(
-        (i) =>
-          i.queueStatus !== "done" &&
-          i.queueStatus !== "approved" &&
-          i.queueStatus !== "cancelled",
+      issues.filter(
+        (issue) =>
+          (issue.status === "open" || issue.status === "in_progress") &&
+          matchesAssignee(issue.assignedTo, assigneeFilter),
       ).length,
-    [filteredQueue],
+    [issues, assigneeFilter],
   );
-
-  const completedVisibleCount = useMemo(
-    () =>
-      filteredQueue.filter(
-        (i) => i.queueStatus === "done" || i.queueStatus === "approved",
-      ).length,
-    [filteredQueue],
-  );
-
-  const hasFilters =
-    searchQuery.trim().length > 0 ||
-    statusFilter !== "all" ||
-    systemFilter !== "all" ||
-    onlyMine ||
-    showCompleted;
 
   const handleTabChange = (nextTab: string) => {
     setActiveTab(nextTab);
@@ -214,6 +264,24 @@ export default function Conversion() {
     if (ok) toast.success(`Conversão de ${item.clientName} assumida!`);
   };
 
+  const handleUpdateWorkStage = async (
+    item: ConversionQueueItem,
+    stage: ConversionWorkStage | null,
+  ) => {
+    if (!canWrite) {
+      toast.error("Você não tem permissão para alterar a etapa da conversão.");
+      return;
+    }
+    const ok = await updateWorkStage(item.id, stage);
+    if (ok) {
+      toast.success(
+        stage
+          ? `Etapa atualizada: ${getConversionWorkStageLabel(stage)}`
+          : "Etapa da conversão removida",
+      );
+    }
+  };
+
   const handleRefresh = async () => {
     setIsRefreshing(true);
     try {
@@ -223,74 +291,8 @@ export default function Conversion() {
     }
   };
 
-  const handleKpiSelect = (targetStatus: string) => {
-    if (activeTab !== "queue") {
-      handleTabChange("queue");
-    }
-    if (targetStatus === "all") {
-      setStatusFilter("all");
-      setShowCompleted(false);
-      return;
-    }
-    setStatusFilter((prev) => (prev === targetStatus ? "all" : targetStatus));
-  };
-
-  const kpiCards = [
-    {
-      key: "all",
-      label: "Ativos na Fila",
-      value: kpis.activeInQueue ?? kpis.totalInQueue,
-      icon: Layers,
-      accentBorder: "border-l-primary",
-      iconClass: "text-primary",
-      active: activeTab === "queue" && statusFilter === "all" && !showCompleted,
-    },
-    {
-      key: "pending",
-      label: "Aguardando",
-      value: kpis.pending,
-      icon: Clock,
-      accentBorder: "border-l-amber-500",
-      iconClass: "text-amber-500",
-      active: activeTab === "queue" && statusFilter === "pending",
-    },
-    {
-      key: "in_progress",
-      label: "Em Andamento",
-      value: kpis.inProgress,
-      icon: PlayCircle,
-      accentBorder: "border-l-blue-500",
-      iconClass: "text-blue-500",
-      active: activeTab === "queue" && statusFilter === "in_progress",
-    },
-    {
-      key: "homologation",
-      label: "Em Homologação",
-      value: (kpis.awaitingHomologation ?? 0) + (kpis.inHomologation ?? 0),
-      icon: Send,
-      accentBorder: "border-l-indigo-500",
-      iconClass: "text-indigo-500",
-      active: activeTab === "queue" && statusFilter === "homologation",
-    },
-    {
-      key: "homologation_issues",
-      label: "Inconsistências",
-      value: kpis.homologationIssues ?? 0,
-      icon: AlertTriangle,
-      accentBorder: "border-l-red-500",
-      iconClass: "text-red-500",
-      active: activeTab === "queue" && statusFilter === "homologation_issues",
-    },
-    {
-      key: "done",
-      label: "Concluídas",
-      value: kpis.completed,
-      icon: CheckCircle2,
-      accentBorder: "border-l-emerald-500",
-      iconClass: "text-emerald-500",
-      active: activeTab === "queue" && statusFilter === "done",
-    },
-  ];
+  const showFilters =
+    activeTab === "queue" || activeTab === "homologations" || activeTab === "finished";
 
   return (
     <div
@@ -306,7 +308,7 @@ export default function Conversion() {
             <span className="truncate">Gestão de Conversão</span>
           </h1>
           <p className="text-xs text-muted-foreground">
-            Fila de migração, rodadas de homologação e pendências pós-GoLive
+            Fila da equipe, homologações e pendências
           </p>
         </div>
 
@@ -339,59 +341,33 @@ export default function Conversion() {
         </div>
       </div>
 
-      {/* Faixa de KPIs clicáveis (filtram a etapa diretamente) */}
-      <div
-        data-testid="conversion-activities-kpis"
-        className="grid shrink-0 grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6"
-      >
-        {kpiCards.map((kpi) => {
-          const KpiIcon = kpi.icon;
-          return (
-            <button
-              key={kpi.key}
-              type="button"
-              onClick={() => handleKpiSelect(kpi.key)}
-              aria-pressed={kpi.active}
-              className={cn(
-                "flex min-w-0 items-center justify-between gap-2 rounded-xl border border-l-[3px] px-3 py-2 text-left transition-all hover:bg-card hover:shadow-sm",
-                kpi.accentBorder,
-                kpi.active
-                  ? "border-primary/50 bg-primary/5 ring-1 ring-primary/40"
-                  : "border-border/70 bg-card/70",
-              )}
-            >
-              <div className="min-w-0">
-                <p className="text-base font-bold leading-5 tabular-nums sm:text-lg">
-                  {kpi.value}
-                </p>
-                <p className="truncate text-[11px] text-muted-foreground">
-                  {kpi.label}
-                </p>
-              </div>
-              <KpiIcon className={cn("h-4 w-4 shrink-0 opacity-85", kpi.iconClass)} />
-            </button>
-          );
-        })}
-      </div>
+      {/* Carga por pessoa: cada card filtra Fila, Homologações e Pendências */}
+      <ConversionTeamBar
+        items={nonCancelledQueue}
+        members={teamMembers}
+        currentUserId={currentUserId}
+        value={assigneeFilter}
+        onChange={handleAssigneeChange}
+        isConversionMember={isConversionMember}
+      />
 
-      {/* Tabs + barra de filtros */}
       <Tabs
         value={activeTab}
         onValueChange={handleTabChange}
         className="flex min-h-0 flex-1 flex-col gap-2.5"
       >
         <div className="flex shrink-0 flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
-          <TabsList className="grid h-auto w-full grid-cols-3 sm:w-auto">
+          <TabsList className="grid h-auto w-full grid-cols-4 sm:w-auto">
             <TabsTrigger value="queue" className="min-h-8 gap-1.5 px-3 text-xs">
               Fila
               <Badge variant="secondary" className="h-4 px-1.5 text-[10px]">
-                {activeQueueVisibleCount}
+                {queueCount}
               </Badge>
             </TabsTrigger>
             <TabsTrigger value="homologations" className="min-h-8 gap-1.5 px-3 text-xs">
               Homologações
               <Badge variant="secondary" className="h-4 px-1.5 text-[10px]">
-                {homologationQueue.length}
+                {withImplementerCount}
               </Badge>
             </TabsTrigger>
             <TabsTrigger value="issues" className="min-h-8 gap-1.5 px-3 text-xs">
@@ -400,51 +376,45 @@ export default function Conversion() {
                 {activeIssuesCount}
               </Badge>
             </TabsTrigger>
+            <TabsTrigger value="finished" className="min-h-8 gap-1.5 px-3 text-xs">
+              Finalizadas
+              {finishedWithIssuesCount > 0 && (
+                <Badge
+                  variant="outline"
+                  title="Finalizadas com pendência aberta"
+                  className="h-4 border-amber-500/40 bg-amber-500/10 px-1.5 text-[10px] text-amber-800 dark:text-amber-300"
+                >
+                  {finishedWithIssuesCount}
+                </Badge>
+              )}
+            </TabsTrigger>
           </TabsList>
 
-          {activeTab === "queue" && (
+          {showFilters && (
             <div
               data-testid="conversion-activities-filters"
-              className="flex flex-1 flex-col gap-1.5 sm:flex-row sm:flex-wrap sm:items-center lg:justify-end"
+              className="flex flex-1 flex-col gap-1.5 sm:flex-row sm:items-center lg:justify-end"
             >
               <div className="relative min-w-0 flex-1 sm:max-w-xs">
                 <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
                 <Input
                   aria-label="Buscar atividades"
-                  placeholder="Buscar por cartório, OS, legado ou analista..."
+                  placeholder="Buscar cartório, nº chamado, legado ou analista..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className="h-10 pl-8 text-base sm:h-8 sm:text-xs"
                 />
               </div>
 
-              <Select value={statusFilter} onValueChange={setStatusFilter}>
-                <SelectTrigger
-                  aria-label="Filtrar atividades por status"
-                  className="h-10 w-full text-xs sm:h-8 sm:w-[165px]"
-                >
-                  <SelectValue placeholder="Etapa" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Todas as Etapas</SelectItem>
-                  <SelectItem value="active">Apenas Ativas</SelectItem>
-                  <SelectItem value="pending">Aguardando</SelectItem>
-                  <SelectItem value="in_progress">Em Andamento</SelectItem>
-                  <SelectItem value="homologation">Em Homologação</SelectItem>
-                  <SelectItem value="homologation_issues">Com Inconsistências</SelectItem>
-                  <SelectItem value="done">Concluídas</SelectItem>
-                </SelectContent>
-              </Select>
-
               <Select value={systemFilter} onValueChange={setSystemFilter}>
                 <SelectTrigger
                   aria-label="Filtrar atividades por sistema"
-                  className="h-10 w-full text-xs sm:h-8 sm:w-[150px]"
+                  className="h-10 w-full text-xs sm:h-8 sm:w-[160px]"
                 >
                   <SelectValue placeholder="Sistema" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">Todos os Sistemas</SelectItem>
+                  <SelectItem value="all">Todos os sistemas</SelectItem>
                   {systemOptions.map((sys) => (
                     <SelectItem key={sys} value={sys}>
                       {sys}
@@ -453,41 +423,17 @@ export default function Conversion() {
                 </SelectContent>
               </Select>
 
-              <div className="flex flex-wrap items-center gap-1.5">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={onlyMine ? "default" : "outline"}
-                  className="h-9 shrink-0 whitespace-nowrap text-xs sm:h-8"
-                  onClick={() => setOnlyMine((prev) => !prev)}
-                >
-                  Minha Fila ({kpis.myQueueCount})
-                </Button>
-
-                {statusFilter === "all" && completedVisibleCount > 0 && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant={showCompleted ? "secondary" : "outline"}
-                    className="h-9 shrink-0 whitespace-nowrap gap-1 text-xs sm:h-8"
-                    onClick={() => setShowCompleted((prev) => !prev)}
-                    aria-pressed={showCompleted}
-                  >
-                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
-                    Concluídas ({completedVisibleCount})
-                  </Button>
-                )}
-
+              {activeTab === "queue" && (
                 <div
                   role="group"
                   aria-label="Modo de visualização"
-                  className="inline-flex h-9 items-center rounded-md border bg-muted/40 p-0.5 sm:h-8"
+                  className="inline-flex h-10 shrink-0 items-center self-start rounded-md border bg-muted/40 p-0.5 sm:h-8 sm:self-auto"
                 >
                   <Button
                     type="button"
                     size="sm"
                     variant={viewMode === "kanban" ? "secondary" : "ghost"}
-                    className="h-7 gap-1 px-2 text-xs"
+                    className="h-full gap-1 px-2 text-xs sm:h-7"
                     onClick={() => setViewMode("kanban")}
                     aria-pressed={viewMode === "kanban"}
                   >
@@ -498,7 +444,7 @@ export default function Conversion() {
                     type="button"
                     size="sm"
                     variant={viewMode === "list" ? "secondary" : "ghost"}
-                    className="h-7 gap-1 px-2 text-xs"
+                    className="h-full gap-1 px-2 text-xs sm:h-7"
                     onClick={() => setViewMode("list")}
                     aria-pressed={viewMode === "list"}
                   >
@@ -506,52 +452,52 @@ export default function Conversion() {
                     <span className="hidden sm:inline">Lista</span>
                   </Button>
                 </div>
-
-                {hasFilters && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    className="h-9 gap-1 text-xs sm:h-8"
-                    onClick={() => {
-                      setSearchQuery("");
-                      setStatusFilter("all");
-                      setSystemFilter("all");
-                      setOnlyMine(false);
-                      setShowCompleted(false);
-                    }}
-                  >
-                    <X className="h-3.5 w-3.5" />
-                    Limpar
-                  </Button>
-                )}
-              </div>
+              )}
             </div>
           )}
         </div>
 
-        {/* Área de conteúdo com flex-1 min-h-0 real (sem md:absolute hacks) */}
         <div className="flex min-h-0 flex-1 flex-col">
           <TabsContent
             value="queue"
-            className="mt-0 flex min-h-0 flex-1 flex-col data-[state=inactive]:hidden"
+            className="mt-0 flex min-h-0 flex-1 flex-col gap-2 data-[state=inactive]:hidden"
           >
             {loading ? (
               <div className="flex flex-1 items-center justify-center py-12">
                 <Loader2 className="h-7 w-7 animate-spin text-primary" />
               </div>
             ) : (
-              <ConversionQueueBoard
-                items={filteredQueue}
-                statusFilter={statusFilter}
-                viewMode={viewMode}
-                showCompleted={showCompleted}
-                engineCatalog={engineCatalog}
-                canWrite={canWrite}
-                onSelectItem={handleOpenDetails}
-                onAssignToMe={handleAssignToMe}
-                onOpenSendHomologation={(item) => setSendRoundItem(item)}
-              />
+              <>
+                {withImplementerCount > 0 && (
+                  <button
+                    type="button"
+                    data-testid="conversion-with-implementer-link"
+                    onClick={() => handleTabChange("homologations")}
+                    className="inline-flex shrink-0 items-center gap-1 self-start text-[11px] text-muted-foreground transition-colors hover:text-foreground"
+                  >
+                    {withImplementerCount}{" "}
+                    {withImplementerCount === 1
+                      ? "conversão com o implantador"
+                      : "conversões com o implantador"}
+                    <span aria-hidden="true">·</span>
+                    <span className="inline-flex items-center gap-0.5 font-medium text-indigo-700 dark:text-indigo-300">
+                      Ver Homologações
+                      <ArrowRight className="h-3 w-3" />
+                    </span>
+                  </button>
+                )}
+                <ConversionQueueBoard
+                  items={filteredQueue}
+                  viewMode={viewMode}
+                  canWrite={canWrite}
+                  onSelectItem={handleOpenDetails}
+                  onAssignToMe={handleAssignToMe}
+                  onOpenSendHomologation={(item) => setSendRoundItem(item)}
+                  onUpdateWorkStage={handleUpdateWorkStage}
+                  currentUserId={currentUserId}
+                  isGeneralView={assigneeFilter === "all"}
+                />
+              </>
             )}
           </TabsContent>
 
@@ -562,10 +508,11 @@ export default function Conversion() {
             className="mt-0 min-h-0 flex-1 overflow-y-auto pr-1 data-[state=inactive]:hidden"
           >
             <ConversionHomologationsTab
-              items={homologationQueue}
+              items={filteredQueue}
               canWrite={canWrite}
               onOpenDetails={handleOpenDetails}
               onResendRound={(item) => setSendRoundItem(item)}
+              currentUserId={currentUserId}
             />
           </TabsContent>
 
@@ -578,6 +525,20 @@ export default function Conversion() {
             <ConversionIssuesTab
               currentUserId={currentUserId}
               currentUserName={currentUserName}
+              assigneeFilter={assigneeFilter}
+            />
+          </TabsContent>
+
+          <TabsContent
+            value="finished"
+            data-testid="conversion-finished-panel"
+            className="mt-0 min-h-0 flex-1 overflow-y-auto pr-1 data-[state=inactive]:hidden"
+          >
+            <ConversionFinishedTab
+              items={filteredQueue}
+              canWrite={canWrite}
+              currentUserId={currentUserId}
+              onOpenDetails={handleOpenDetails}
             />
           </TabsContent>
         </div>
@@ -594,7 +555,7 @@ export default function Conversion() {
         onTransfer={transferTo}
         onUpdateStatus={updateQueueStatus}
         onUpdatePriority={updatePriority}
-        onUpdateNotes={updateNotes}
+        onUpdateWorkStage={updateWorkStage}
         onRemoveFromQueue={removeFromQueue}
         onOpenSendHomologation={(item) => setSendRoundItem(item)}
       />

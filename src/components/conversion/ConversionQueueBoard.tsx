@@ -1,7 +1,14 @@
 import { useMemo, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   Table,
   TableBody,
@@ -11,43 +18,34 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { EllevoTicketLink } from "@/components/EllevoTicketLink";
-import {
-  AlertTriangle,
-  ArrowRight,
-  Calendar,
-  CheckCircle2,
-  Clock,
-  Cog,
-  PlayCircle,
-  Send,
-  UserPlus,
-} from "lucide-react";
+import { ArrowRight, Check, ChevronDown, Send, UserPlus } from "lucide-react";
 import type { ConversionQueueItem } from "@/hooks/useConversionQueue";
 import {
-  findMatchingCatalogEngine,
-  type EngineCatalogSummary,
-} from "@/hooks/useConversionEngines";
-import {
   CONVERSION_PRIORITY_META,
+  CONVERSION_WORK_STAGES,
   computeSafeDaysElapsed,
   formatConversionPersonName,
   formatDateOnlyPtBr,
   getConversionInitials,
   getConversionQueueStatusMeta,
+  getConversionWorkStageLabel,
+  getHomologationDeadline,
+  HOMOLOGATION_DEADLINE_TOOLTIP,
+  isActiveConversionQueueItem,
   isProjectClosedWithActiveConversion,
+  normalizeConversionWorkStage,
+  type ConversionWorkStage,
 } from "@/utils/conversion-queue-status";
 import { cn } from "@/lib/utils";
 
+type ColumnId = "pending" | "in_progress";
+
 interface KanbanColumnDef {
-  id: string;
+  id: ColumnId;
   testId: string;
-  filterKey: string;
   title: string;
-  shortTitle: string;
-  icon: React.ElementType;
   headerClass: string;
   dotClass: string;
-  badgeClass: string;
   match: (item: ConversionQueueItem) => boolean;
 }
 
@@ -55,139 +53,270 @@ const KANBAN_COLUMNS: KanbanColumnDef[] = [
   {
     id: "pending",
     testId: "conversion-kanban-column-pending",
-    filterKey: "pending",
-    title: "Aguardando",
-    shortTitle: "Aguardando",
-    icon: Clock,
+    title: "Novas Conversões",
     headerClass: "text-amber-700 dark:text-amber-300",
     dotClass: "bg-amber-500",
-    badgeClass:
-      "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/20",
     match: (item) => item.queueStatus === "pending",
   },
   {
     id: "in_progress",
     testId: "conversion-kanban-column-in-progress",
-    filterKey: "in_progress",
-    title: "Em Andamento",
-    shortTitle: "Andamento",
-    icon: PlayCircle,
+    title: "Em andamento",
     headerClass: "text-blue-700 dark:text-blue-300",
     dotClass: "bg-blue-500",
-    badgeClass:
-      "bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/20",
-    match: (item) => item.queueStatus === "in_progress",
-  },
-  {
-    id: "homologation",
-    testId: "conversion-kanban-column-homologation",
-    filterKey: "homologation",
-    title: "Em Homologação",
-    shortTitle: "Homologação",
-    icon: Send,
-    headerClass: "text-indigo-700 dark:text-indigo-300",
-    dotClass: "bg-indigo-500",
-    badgeClass:
-      "bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/20",
     match: (item) =>
-      item.queueStatus === "awaiting_homologation" ||
-      item.queueStatus === "homologation",
-  },
-  {
-    id: "homologation_issues",
-    testId: "conversion-kanban-column-issues",
-    filterKey: "homologation_issues",
-    title: "Inconsistências",
-    shortTitle: "Inconsist.",
-    icon: AlertTriangle,
-    headerClass: "text-red-700 dark:text-red-300",
-    dotClass: "bg-red-500",
-    badgeClass:
-      "bg-red-500/10 text-red-700 dark:text-red-300 border-red-500/20",
-    match: (item) => item.queueStatus === "homologation_issues",
-  },
-  {
-    id: "done",
-    testId: "conversion-kanban-column-done",
-    filterKey: "done",
-    title: "Concluídas",
-    shortTitle: "Concluídas",
-    icon: CheckCircle2,
-    headerClass: "text-emerald-700 dark:text-emerald-300",
-    dotClass: "bg-emerald-500",
-    badgeClass:
-      "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/20",
-    match: (item) =>
-      item.queueStatus === "done" || item.queueStatus === "approved",
+      item.queueStatus === "in_progress" || item.queueStatus === "homologation_issues",
   },
 ];
 
+const ENGINE_PENDING_STATUSES = new Set(["pending_engine", "engine_in_development"]);
+
+function isReturnedItem(item: ConversionQueueItem): boolean {
+  return item.queueStatus === "homologation_issues";
+}
+
+/**
+ * Devolvidas primeiro; na Fila geral, as do usuário logado vêm em seguida
+ * (só em "Em andamento"); o restante mantém a ordem da fila (prioridade + chegada).
+ */
+function sortColumnItems(
+  items: ConversionQueueItem[],
+  mineFirstUserId: string | null,
+): ConversionQueueItem[] {
+  return items
+    .map((item, index) => ({ item, index }))
+    .sort((a, b) => {
+      const ra = isReturnedItem(a.item) ? 0 : 1;
+      const rb = isReturnedItem(b.item) ? 0 : 1;
+      if (ra !== rb) return ra - rb;
+      if (mineFirstUserId) {
+        const ma = a.item.assignedTo === mineFirstUserId ? 0 : 1;
+        const mb = b.item.assignedTo === mineFirstUserId ? 0 : 1;
+        if (ma !== mb) return ma - mb;
+      }
+      return a.index - b.index;
+    })
+    .map(({ item }) => item);
+}
+
+function getReturnedLabel(item: ConversionQueueItem): string | null {
+  if (!isReturnedItem(item)) return null;
+  if (item.homologationStatus === "partially_approved") return "Aprovada parcialmente";
+  return item.currentRoundNumber
+    ? `Devolvida na R#${item.currentRoundNumber}`
+    : "Devolvida para ajustes";
+}
+
+function getSendLabel(item: ConversionQueueItem): string {
+  const round = item.currentRoundNumber || 0;
+  return round > 0 ? `Reenviar R#${round + 1}` : "Enviar p/ homologação";
+}
+
+function formatShortDate(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const formatted = formatDateOnlyPtBr(value, "");
+  return formatted ? formatted.slice(0, 5) : null;
+}
+
 interface ConversionQueueBoardProps {
+  /** Itens já filtrados (responsável, busca, sistema). O board mostra só os da vez da Conversão. */
   items: ConversionQueueItem[];
-  statusFilter: string;
   viewMode: "kanban" | "list";
-  showCompleted: boolean;
-  engineCatalog: EngineCatalogSummary[];
   canWrite: boolean;
   onSelectItem: (item: ConversionQueueItem) => void;
   onAssignToMe: (item: ConversionQueueItem) => Promise<void>;
   onOpenSendHomologation: (item: ConversionQueueItem) => void;
+  onUpdateWorkStage: (
+    item: ConversionQueueItem,
+    stage: ConversionWorkStage | null,
+  ) => void | Promise<void>;
+  /** Id do usuário logado: destaca os cards dele com a etiqueta "Minha". */
+  currentUserId?: string;
+  /** Fila geral selecionada: ordena as do usuário primeiro em "Em andamento". */
+  isGeneralView?: boolean;
+}
+
+function MineTag() {
+  return (
+    <span
+      data-testid="conversion-mine-tag"
+      className="shrink-0 rounded bg-primary/10 px-1 text-[10px] font-medium leading-4 text-primary"
+    >
+      Minha
+    </span>
+  );
 }
 
 export function ConversionQueueBoard({
   items,
-  statusFilter,
   viewMode,
-  showCompleted,
-  engineCatalog,
   canWrite,
   onSelectItem,
   onAssignToMe,
   onOpenSendHomologation,
+  onUpdateWorkStage,
+  currentUserId,
+  isGeneralView = false,
 }: ConversionQueueBoardProps) {
-  const [mobileColumnId, setMobileColumnId] = useState<string>("pending");
+  const [mobileColumnId, setMobileColumnId] = useState<ColumnId>("pending");
 
-  const isSingleColumn = statusFilter !== "all" && statusFilter !== "active";
+  const teamItems = useMemo(
+    () => items.filter((item) => isActiveConversionQueueItem(item)),
+    [items],
+  );
 
-  const visibleColumns = useMemo(() => {
-    if (isSingleColumn) {
-      return KANBAN_COLUMNS.filter(
-        (col) =>
-          col.filterKey === statusFilter ||
-          (statusFilter === "awaiting_homologation" && col.id === "homologation"),
+  const isMine = (item: ConversionQueueItem) =>
+    Boolean(currentUserId) && item.assignedTo === currentUserId;
+
+  const columns = useMemo(
+    () =>
+      KANBAN_COLUMNS.map((col) => ({
+        ...col,
+        items: sortColumnItems(
+          teamItems.filter(col.match),
+          isGeneralView && col.id === "in_progress" && currentUserId ? currentUserId : null,
+        ),
+      })),
+    [teamItems, isGeneralView, currentUserId],
+  );
+
+  const listItems = useMemo(
+    () => [...columns[1].items, ...columns[0].items],
+    [columns],
+  );
+
+  const renderWorkStageChip = (item: ConversionQueueItem) => {
+    if (item.queueStatus !== "in_progress") return null;
+    const currentStage = normalizeConversionWorkStage(item.workStage);
+    const stageLabel = getConversionWorkStageLabel(currentStage);
+
+    if (!canWrite) {
+      if (!stageLabel) return null;
+      return (
+        <span className="inline-flex h-6 items-center rounded-md bg-blue-500/10 px-2 text-[11px] font-medium text-blue-700 dark:text-blue-300">
+          {stageLabel}
+        </span>
       );
     }
-    if (statusFilter === "active" || !showCompleted) {
-      return KANBAN_COLUMNS.filter((col) => col.id !== "done");
-    }
-    return KANBAN_COLUMNS;
-  }, [isSingleColumn, statusFilter, showCompleted]);
 
-  const activeMobileColumnId = visibleColumns.some((c) => c.id === mobileColumnId)
-    ? mobileColumnId
-    : (visibleColumns[0]?.id ?? "pending");
+    return (
+      <div onClick={(e) => e.stopPropagation()} className="inline-flex">
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              aria-label={`Etapa da conversão: ${stageLabel || "não definida"}`}
+              className={cn(
+                "inline-flex h-6 items-center gap-1 rounded-md px-2 text-[11px] font-medium transition-colors",
+                stageLabel
+                  ? "bg-blue-500/10 text-blue-700 hover:bg-blue-500/15 dark:text-blue-300"
+                  : "border border-dashed border-border text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {stageLabel || "Definir etapa"}
+              <ChevronDown className="h-3 w-3 opacity-70" />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="w-52">
+            <DropdownMenuLabel className="text-[11px] font-medium text-muted-foreground">
+              Etapa da conversão
+            </DropdownMenuLabel>
+            {CONVERSION_WORK_STAGES.map((stage) => (
+              <DropdownMenuItem
+                key={stage.key}
+                className="gap-2 text-xs"
+                onSelect={() => {
+                  if (stage.key !== currentStage) void onUpdateWorkStage(item, stage.key);
+                }}
+              >
+                <Check
+                  className={cn(
+                    "h-3.5 w-3.5",
+                    stage.key === currentStage ? "opacity-100" : "opacity-0",
+                  )}
+                />
+                {stage.label}
+              </DropdownMenuItem>
+            ))}
+            {currentStage && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  className="gap-2 text-xs text-muted-foreground"
+                  onSelect={() => void onUpdateWorkStage(item, null)}
+                >
+                  <span className="h-3.5 w-3.5" />
+                  Limpar etapa
+                </DropdownMenuItem>
+              </>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+    );
+  };
 
-  const listItems = useMemo(() => {
-    if (statusFilter === "done") {
-      return items.filter(
-        (item) => item.queueStatus === "done" || item.queueStatus === "approved",
+  const renderAction = (item: ConversionQueueItem, compact = false) => {
+    if (!canWrite) return null;
+    if (item.queueStatus === "pending") {
+      return (
+        <Button
+          type="button"
+          size="sm"
+          variant="secondary"
+          className={cn("gap-1.5 px-2.5 text-xs font-medium", compact ? "h-7" : "h-8 w-full")}
+          onClick={(e) => {
+            e.stopPropagation();
+            void onAssignToMe(item);
+          }}
+        >
+          <UserPlus className="h-3.5 w-3.5" />
+          Assumir
+        </Button>
       );
     }
-    if (statusFilter === "active" || (statusFilter === "all" && !showCompleted)) {
-      return items.filter(
-        (item) => item.queueStatus !== "done" && item.queueStatus !== "approved",
+    if (item.queueStatus === "in_progress" || item.queueStatus === "homologation_issues") {
+      const isResend = (item.currentRoundNumber || 0) > 0;
+      return (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className={cn(
+            "gap-1.5 px-2.5 text-xs font-medium",
+            compact ? "h-7" : "h-8 w-full",
+            isResend &&
+              "border-indigo-500/40 text-indigo-700 hover:bg-indigo-500/10 dark:text-indigo-300",
+          )}
+          onClick={(e) => {
+            e.stopPropagation();
+            onOpenSendHomologation(item);
+          }}
+        >
+          <Send className="h-3.5 w-3.5" />
+          {getSendLabel(item)}
+        </Button>
       );
     }
-    if (statusFilter === "all") return items;
-    if (statusFilter === "homologation" || statusFilter === "awaiting_homologation") {
-      return items.filter(
-        (item) =>
-          item.queueStatus === "awaiting_homologation" ||
-          item.queueStatus === "homologation",
-      );
+    return null;
+  };
+
+  const renderDeadline = (item: ConversionQueueItem) => {
+    const implementationDate = formatShortDate(item.deploymentDate);
+    if (!implementationDate) {
+      return <span className="text-muted-foreground/80">Sem data de implantação</span>;
     }
-    return items.filter((item) => item.queueStatus === statusFilter);
-  }, [items, statusFilter, showCompleted]);
+    const deadline = getHomologationDeadline(item.deploymentDate);
+    return (
+      <span className="tabular-nums">
+        Implantação {implementationDate}
+        <span className="text-muted-foreground/60"> · </span>
+        <span className={deadline.textClass} title={HOMOLOGATION_DEADLINE_TOOLTIP}>
+          prazo {deadline.label}
+        </span>
+      </span>
+    );
+  };
 
   const renderCard = (item: ConversionQueueItem) => {
     const statusMeta = getConversionQueueStatusMeta(
@@ -195,291 +324,172 @@ export function ConversionQueueBoard({
       item.homologationStatus,
     );
     const priorityMeta =
-      CONVERSION_PRIORITY_META[item.priority] || CONVERSION_PRIORITY_META[3];
-    const matchedEngine = findMatchingCatalogEngine(
-      engineCatalog,
-      item.legacySystem,
-      item.systemType,
+      item.priority === 1 || item.priority === 2
+        ? CONVERSION_PRIORITY_META[item.priority]
+        : null;
+    const enginePending = Boolean(
+      item.engineStatus && ENGINE_PENDING_STATUSES.has(item.engineStatus),
     );
     const closedWithActive = isProjectClosedWithActiveConversion(
       item.projectGlobalStatus,
       item.projectConversionStatus,
       item.queueStatus,
     );
-    const isResend =
-      item.queueStatus === "homologation_issues" ||
-      item.homologationStatus === "partially_approved";
-    const isDone = item.queueStatus === "done" || item.queueStatus === "approved";
-
-    const slaSourceDate =
-      item.queueStatus === "awaiting_homologation" ||
-      item.queueStatus === "homologation"
-        ? item.homologationSentAt || item.sentAt
-        : item.sentAt;
-    const daysElapsed = computeSafeDaysElapsed(slaSourceDate);
-
-    const isHomologationStage =
-      item.queueStatus === "awaiting_homologation" ||
-      item.queueStatus === "homologation";
-    const responsibleRaw = isHomologationStage
-      ? item.homologationAnalystName || item.assignedToName
-      : item.assignedToName;
-    const responsibleLabel = formatConversionPersonName(responsibleRaw);
-    const initials = getConversionInitials(responsibleLabel);
-
-    const hasAlerts =
-      closedWithActive ||
-      item.homologationStatus === "partially_approved" ||
-      Boolean(item.engineStatus && item.engineStatus !== "engine_ready") ||
-      Boolean(matchedEngine);
-
-    const canShowAssign = canWrite && !item.assignedTo && item.queueStatus === "pending";
-    const canShowHomologate = canWrite && (item.queueStatus === "in_progress" || isResend);
+    const returnedLabel = getReturnedLabel(item);
+    const responsible = formatConversionPersonName(item.assignedToName);
+    const daysInQueue = computeSafeDaysElapsed(item.sentAt);
+    const action = renderAction(item, true);
+    const stageChip = renderWorkStageChip(item);
+    const mine = isMine(item);
 
     return (
-      <Card
+      <article
         key={item.id}
         data-testid="conversion-queue-card"
+        data-mine={mine ? "true" : undefined}
+        tabIndex={0}
+        aria-label={`Abrir detalhes: ${item.clientName || "Projeto"}`}
         onClick={() => onSelectItem(item)}
+        onKeyDown={(e) => {
+          if (e.target !== e.currentTarget) return;
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            onSelectItem(item);
+          }
+        }}
         className={cn(
-          "shrink-0 cursor-pointer min-w-0 overflow-hidden rounded-xl border border-border/70 border-l-[3px] bg-card text-card-foreground shadow-sm transition-all duration-150 hover:border-primary/40 hover:shadow-md",
-          statusMeta.borderClass,
+          "shrink-0 min-w-0 cursor-pointer space-y-2 overflow-hidden rounded-xl border border-border/70 bg-card p-3 text-card-foreground transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          mine ? "border-l-2 border-l-primary" : cn("border-l-[3px]", statusMeta.borderClass),
         )}
       >
-        <CardContent className="space-y-2 p-2.5">
-          {/* Topo: Prioridade + Rodada + SLA + Chamado Ellevo */}
-          <div className="flex flex-wrap items-center justify-between gap-1.5">
-            <div className="flex flex-wrap items-center gap-1">
+        {(returnedLabel || priorityMeta || enginePending) && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {returnedLabel && (
+              <span className="text-[11px] font-medium text-red-600 dark:text-red-400">
+                {returnedLabel}
+              </span>
+            )}
+            {priorityMeta && (
               <Badge
                 variant="outline"
                 className={cn("h-5 px-1.5 text-[10px] font-medium", priorityMeta.badgeClass)}
               >
                 {priorityMeta.label}
               </Badge>
-              {item.currentRoundNumber ? (
-                <Badge variant="secondary" className="h-5 px-1.5 text-[10px] font-semibold">
-                  R#{item.currentRoundNumber}
-                </Badge>
-              ) : null}
-              {!isDone && daysElapsed > 0 && (
-                <span
-                  className={cn(
-                    "inline-flex h-5 items-center rounded-md px-1.5 text-[10px] font-medium tabular-nums",
-                    daysElapsed > 10
-                      ? "bg-red-500/10 text-red-700 dark:text-red-300"
-                      : daysElapsed > 5
-                        ? "bg-amber-500/10 text-amber-700 dark:text-amber-300"
-                        : "bg-muted text-muted-foreground",
-                  )}
-                  title={`${daysElapsed} dias nesta fila`}
-                >
-                  {daysElapsed}d
-                </span>
-              )}
-            </div>
-
-            {item.ticketNumber && (
-              <span onClick={(e) => e.stopPropagation()} className="shrink-0">
-                <EllevoTicketLink
-                  ticketNumber={item.ticketNumber}
-                  showIcon={false}
-                  className="inline-flex h-5 items-center rounded-md border border-border/60 bg-muted/60 px-1.5 font-mono text-[10px] font-medium hover:bg-muted"
-                />
-              </span>
+            )}
+            {enginePending && (
+              <Badge
+                variant="outline"
+                className="h-5 px-1.5 text-[10px] font-medium text-muted-foreground"
+              >
+                Motor pendente
+              </Badge>
             )}
           </div>
+        )}
 
-          {/* Título do cartório */}
-          <h3 className="line-clamp-2 min-w-0 break-words text-[13px] font-semibold leading-snug text-foreground">
+        <div className="min-w-0 space-y-0.5">
+          <h3 className="line-clamp-2 min-w-0 break-words text-sm font-semibold leading-snug text-foreground">
             {item.clientName || "Projeto"}
           </h3>
-
-          {/* Trajeto de migração: Legado → Sistema Destino */}
           {(item.legacySystem || item.systemType) && (
-            <div className="flex min-w-0 flex-wrap items-center gap-1.5 rounded-lg bg-muted/40 px-2 py-1 text-[11px] text-muted-foreground">
+            <p className="flex min-w-0 items-center gap-1 text-[11px] text-muted-foreground">
               {item.legacySystem && (
-                <span className="max-w-[140px] truncate" title={item.legacySystem}>
+                <span className="min-w-0 truncate" title={item.legacySystem}>
                   {item.legacySystem}
                 </span>
               )}
               {item.legacySystem && item.systemType && (
-                <ArrowRight className="h-3 w-3 shrink-0 text-muted-foreground/70" />
+                <ArrowRight className="h-3 w-3 shrink-0 opacity-70" />
               )}
               {item.systemType && (
-                <span className="truncate font-semibold text-foreground/90">
+                <span className="min-w-0 truncate font-medium text-foreground/80" title={item.systemType}>
                   {item.systemType}
                 </span>
               )}
-            </div>
+            </p>
           )}
-
-          {/* Badges operacionais (somente quando existem) */}
-          {hasAlerts && (
-            <div className="flex flex-wrap gap-1">
-              {closedWithActive && (
-                <Badge
-                  variant="outline"
-                  className="h-auto border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-800 dark:border-amber-700/70 dark:bg-amber-950/40 dark:text-amber-300"
-                >
-                  Projeto Finalizado · Conversão Ativa
-                </Badge>
-              )}
-
-              {item.homologationStatus === "partially_approved" && (
-                <Badge
-                  variant="outline"
-                  className="h-auto border-orange-200 bg-orange-50 px-1.5 py-0.5 text-[10px] font-medium text-orange-800 dark:border-orange-800/70 dark:bg-orange-950/30 dark:text-orange-300"
-                >
-                  Aprovada Parcialmente
-                </Badge>
-              )}
-
-              {item.engineStatus && item.engineStatus !== "engine_ready" ? (
-                <Badge
-                  variant="outline"
-                  className="h-auto gap-1 border-blue-200 bg-blue-50 px-1.5 py-0.5 text-[10px] font-medium text-blue-700 dark:border-blue-800/70 dark:bg-blue-950/30 dark:text-blue-300"
-                >
-                  <Cog className="h-2.5 w-2.5 animate-spin" />
-                  Motor em desenv.
-                </Badge>
-              ) : matchedEngine ? (
-                <Badge
-                  variant="outline"
-                  className={cn(
-                    "h-auto gap-1 px-1.5 py-0.5 text-[10px] font-medium",
-                    matchedEngine.status === "finished"
-                      ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/30 dark:text-emerald-300"
-                      : "border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-800/70 dark:bg-blue-950/30 dark:text-blue-300",
-                  )}
-                >
-                  <Cog className="h-2.5 w-2.5" />
-                  {matchedEngine.status === "finished"
-                    ? "Motor disponível"
-                    : "Motor no catálogo"}
-                </Badge>
-              ) : null}
-            </div>
+          {closedWithActive && (
+            <p className="text-[11px] text-amber-700 dark:text-amber-400">Projeto finalizado</p>
           )}
+        </div>
 
-          {/* Rodapé: Responsável + Data prevista */}
-          <div className="flex items-center justify-between gap-2 border-t border-border/50 pt-1.5 text-[11px] text-muted-foreground">
+        {stageChip}
+
+        <div className="space-y-1 border-t border-border/50 pt-2 text-[11px] text-muted-foreground">
+          <div className="flex items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-1.5">
               <span
                 aria-hidden="true"
                 className={cn(
                   "flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[9px] font-bold",
-                  responsibleLabel
-                    ? "bg-primary/15 text-primary"
-                    : "bg-muted text-muted-foreground",
+                  responsible ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground",
                 )}
               >
-                {responsibleLabel ? initials : "—"}
+                {responsible ? getConversionInitials(responsible) : "—"}
               </span>
-              <span className="truncate font-medium text-foreground/85">
-                {responsibleLabel || "Sem analista"}
+              <span className={cn("truncate", responsible && "font-medium text-foreground/85")}>
+                {responsible || "Sem responsável"}
               </span>
+              {mine && <MineTag />}
             </div>
-
-            {item.deploymentDate && (
-              <span
-                className="inline-flex shrink-0 items-center gap-1 tabular-nums text-[10px]"
-                title="Previsão de implantação"
-              >
-                <Calendar className="h-3 w-3 text-muted-foreground/70" />
-                {formatDateOnlyPtBr(item.deploymentDate)}
-              </span>
+            <span className="shrink-0 tabular-nums" title="Dias desde a entrada na fila">
+              {daysInQueue}d na fila
+            </span>
+          </div>
+          <div className="flex min-h-8 items-center justify-between gap-2">
+            <div className="min-w-0 truncate">{renderDeadline(item)}</div>
+            {action && (
+              <div className="shrink-0" onClick={(e) => e.stopPropagation()}>
+                {action}
+              </div>
             )}
           </div>
-
-          {/* Ação rápida contextual */}
-          {(canShowAssign || canShowHomologate) && (
-            <div
-              className="flex gap-1.5 pt-0.5"
-              onClick={(e) => e.stopPropagation()}
-            >
-              {canShowAssign && (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  className="h-8 flex-1 gap-1.5 px-2.5 text-xs font-medium"
-                  onClick={() => onAssignToMe(item)}
-                >
-                  <UserPlus className="h-3.5 w-3.5" />
-                  Assumir
-                </Button>
-              )}
-              {canShowHomologate && (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={isResend ? "default" : "outline"}
-                  className={cn(
-                    "h-8 flex-1 gap-1.5 px-2.5 text-xs font-medium",
-                    isResend && "bg-indigo-600 text-white hover:bg-indigo-700",
-                  )}
-                  onClick={() => onOpenSendHomologation(item)}
-                >
-                  <Send className="h-3.5 w-3.5" />
-                  {isResend
-                    ? `Reenviar R#${(item.currentRoundNumber || 0) + 1}`
-                    : "Homologar"}
-                </Button>
-              )}
-            </div>
-          )}
-        </CardContent>
-      </Card>
+        </div>
+      </article>
     );
   };
+
+  const emptyState = (message: string) => (
+    <div className="flex h-28 items-center justify-center rounded-lg border border-dashed border-border/60 px-3 text-center text-xs text-muted-foreground">
+      {message}
+    </div>
+  );
 
   if (viewMode === "list") {
     return (
       <div
         data-testid="conversion-list-view"
-        className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border/60 bg-card/60"
+        className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border bg-card"
       >
         {listItems.length === 0 ? (
-          <div className="flex flex-1 flex-col items-center justify-center p-10 text-center text-sm text-muted-foreground">
-            Nenhum item encontrado para os filtros aplicados.
+          <div className="flex flex-1 items-center justify-center p-10 text-center text-xs text-muted-foreground">
+            Nenhuma conversão com a equipe para os filtros aplicados.
           </div>
         ) : (
           <div className="min-h-0 flex-1 overflow-auto">
-            {/* Desktop / Tablet Table */}
             <div className="hidden md:block">
               <Table>
-                <TableHeader className="sticky top-0 z-10 bg-muted/90 backdrop-blur-sm">
+                <TableHeader className="sticky top-0 z-10 bg-muted/80 backdrop-blur-sm">
                   <TableRow>
-                    <TableHead className="w-[30%] text-xs">Cartório / OS</TableHead>
+                    <TableHead className="w-[30%] text-xs">Cartório / Nº Chamado</TableHead>
                     <TableHead className="text-xs">Migração</TableHead>
-                    <TableHead className="text-xs">Etapa & Rodada</TableHead>
+                    <TableHead className="text-xs">Etapa</TableHead>
                     <TableHead className="text-xs">Responsável</TableHead>
-                    <TableHead className="text-xs">SLA / Implantação</TableHead>
-                    <TableHead className="text-right text-xs">Ações</TableHead>
+                    <TableHead className="text-xs">Implantação / prazo</TableHead>
+                    <TableHead className="text-right text-xs">Ação</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {listItems.map((item) => {
-                    const statusMeta = getConversionQueueStatusMeta(
-                      item.queueStatus,
-                      item.homologationStatus,
-                    );
-                    const priorityMeta =
-                      CONVERSION_PRIORITY_META[item.priority] || CONVERSION_PRIORITY_META[3];
-                    const isResend =
-                      item.queueStatus === "homologation_issues" ||
-                      item.homologationStatus === "partially_approved";
-                    const isDone =
-                      item.queueStatus === "done" || item.queueStatus === "approved";
-                    const daysElapsed = computeSafeDaysElapsed(
-                      item.homologationSentAt || item.sentAt,
-                    );
-                    const responsible = formatConversionPersonName(
-                      item.queueStatus === "awaiting_homologation" ||
-                        item.queueStatus === "homologation"
-                        ? item.homologationAnalystName || item.assignedToName
-                        : item.assignedToName,
-                    );
+                    const returnedLabel = getReturnedLabel(item);
+                    const responsible = formatConversionPersonName(item.assignedToName);
+                    const stageLabel =
+                      item.queueStatus === "pending"
+                        ? "Nova conversão"
+                        : returnedLabel ||
+                          getConversionWorkStageLabel(item.workStage) ||
+                          "Em andamento";
 
                     return (
                       <TableRow
@@ -487,107 +497,68 @@ export function ConversionQueueBoard({
                         onClick={() => onSelectItem(item)}
                         className="cursor-pointer hover:bg-muted/40"
                       >
-                        <TableCell className="align-middle">
-                          <div className="min-w-0 space-y-1">
-                            <p className="line-clamp-1 font-semibold text-foreground">
-                              {item.clientName || "Projeto"}
-                            </p>
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              {item.ticketNumber && (
-                                <span onClick={(e) => e.stopPropagation()}>
-                                  <EllevoTicketLink
-                                    ticketNumber={item.ticketNumber}
-                                    showIcon={false}
-                                    className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px]"
-                                  />
-                                </span>
-                              )}
-                              <Badge
-                                variant="outline"
-                                className={cn("h-5 px-1.5 text-[10px]", priorityMeta.badgeClass)}
-                              >
-                                {priorityMeta.label}
-                              </Badge>
-                            </div>
-                          </div>
+                        <TableCell className="py-2 align-middle">
+                          <p className="line-clamp-1 text-xs font-semibold text-foreground">
+                            {item.clientName || "Projeto"}
+                          </p>
+                          {item.ticketNumber && (
+                            <span
+                              onClick={(e) => e.stopPropagation()}
+                              className="text-[11px] text-muted-foreground"
+                            >
+                              <EllevoTicketLink
+                                ticketNumber={item.ticketNumber}
+                                showIcon={false}
+                                className="font-mono text-[11px]"
+                              />
+                            </span>
+                          )}
                         </TableCell>
-                        <TableCell className="align-middle text-xs text-muted-foreground">
-                          <div className="flex items-center gap-1">
+                        <TableCell className="py-2 align-middle text-[11px] text-muted-foreground">
+                          <span className="flex items-center gap-1">
                             {item.legacySystem && (
-                              <span className="max-w-[130px] truncate">
-                                {item.legacySystem}
-                              </span>
+                              <span className="max-w-[130px] truncate">{item.legacySystem}</span>
                             )}
                             {item.legacySystem && item.systemType && (
                               <ArrowRight className="h-3 w-3 shrink-0" />
                             )}
                             {item.systemType && (
-                              <span className="font-medium text-foreground">
+                              <span className="font-medium text-foreground/80">
                                 {item.systemType}
                               </span>
                             )}
-                          </div>
+                          </span>
                         </TableCell>
-                        <TableCell className="align-middle">
-                          <div className="flex flex-wrap items-center gap-1">
-                            <Badge
-                              variant="outline"
-                              className={cn("text-[11px]", statusMeta.badgeClass)}
-                            >
-                              {statusMeta.label}
-                            </Badge>
-                            {item.currentRoundNumber ? (
-                              <Badge variant="secondary" className="text-[10px]">
-                                R#{item.currentRoundNumber}
-                              </Badge>
-                            ) : null}
-                          </div>
-                        </TableCell>
-                        <TableCell className="align-middle text-xs">
-                          {responsible || (
-                            <span className="text-muted-foreground">Sem analista</span>
-                          )}
-                        </TableCell>
-                        <TableCell className="align-middle text-xs tabular-nums text-muted-foreground">
-                          <div className="space-y-0.5">
-                            {!isDone && <div>{daysElapsed}d na fila</div>}
-                            {item.deploymentDate && (
-                              <div className="text-[11px]">
-                                Impl: {formatDateOnlyPtBr(item.deploymentDate)}
-                              </div>
+                        <TableCell className="py-2 align-middle">
+                          <span
+                            className={cn(
+                              "text-xs",
+                              returnedLabel
+                                ? "font-medium text-red-600 dark:text-red-400"
+                                : item.queueStatus === "pending"
+                                  ? "text-amber-700 dark:text-amber-400"
+                                  : "text-blue-700 dark:text-blue-300",
                             )}
-                          </div>
+                          >
+                            {stageLabel}
+                          </span>
+                        </TableCell>
+                        <TableCell className="py-2 align-middle text-xs">
+                          <span className="inline-flex items-center gap-1.5">
+                            {responsible || (
+                              <span className="text-muted-foreground">Sem responsável</span>
+                            )}
+                            {isMine(item) && <MineTag />}
+                          </span>
+                        </TableCell>
+                        <TableCell className="py-2 align-middle text-[11px] text-muted-foreground">
+                          {renderDeadline(item)}
                         </TableCell>
                         <TableCell
-                          className="text-right align-middle"
+                          className="py-2 text-right align-middle"
                           onClick={(e) => e.stopPropagation()}
                         >
-                          <div className="inline-flex items-center justify-end gap-1.5">
-                            {canWrite && !item.assignedTo && item.queueStatus === "pending" && (
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="secondary"
-                                className="h-8 gap-1 text-xs"
-                                onClick={() => onAssignToMe(item)}
-                              >
-                                <UserPlus className="h-3.5 w-3.5" />
-                                Assumir
-                              </Button>
-                            )}
-                            {canWrite && (item.queueStatus === "in_progress" || isResend) && (
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant={isResend ? "default" : "outline"}
-                                className="h-8 gap-1 text-xs"
-                                onClick={() => onOpenSendHomologation(item)}
-                              >
-                                <Send className="h-3.5 w-3.5" />
-                                {isResend ? "Reenviar" : "Homologar"}
-                              </Button>
-                            )}
-                          </div>
+                          {renderAction(item, true)}
                         </TableCell>
                       </TableRow>
                     );
@@ -596,7 +567,6 @@ export function ConversionQueueBoard({
               </Table>
             </div>
 
-            {/* Mobile stacked cards */}
             <div className="flex flex-col gap-2.5 p-2.5 md:hidden">
               {listItems.map(renderCard)}
             </div>
@@ -606,50 +576,8 @@ export function ConversionQueueBoard({
     );
   }
 
-  // Modo Kanban de coluna única (quando uma etapa específica foi selecionada no filtro ou KPI)
-  if (isSingleColumn) {
-    const activeCol = visibleColumns[0];
-    const colItems = activeCol ? items.filter(activeCol.match) : [];
-    const Icon = activeCol?.icon || Clock;
+  const activeMobileColumnId = mobileColumnId;
 
-    return (
-      <div
-        data-testid="conversion-mobile-kanban"
-        data-filter-transition="smooth"
-        className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-border/60 bg-muted/20"
-      >
-        {activeCol && (
-          <header className="flex shrink-0 items-center justify-between gap-2 border-b border-border/50 bg-card/70 px-4 py-2.5">
-            <div className={cn("flex items-center gap-2 text-xs font-semibold", activeCol.headerClass)}>
-              <span className={cn("h-2 w-2 rounded-full", activeCol.dotClass)} />
-              <Icon className="h-3.5 w-3.5 shrink-0" />
-              <span>{activeCol.title}</span>
-            </div>
-            <Badge variant="outline" className={cn("h-5 px-2 text-[11px]", activeCol.badgeClass)}>
-              {colItems.length}
-            </Badge>
-          </header>
-        )}
-
-        <div
-          data-testid="conversion-kanban-lane"
-          className="min-h-0 flex-1 overflow-y-auto p-3"
-        >
-          {colItems.length === 0 ? (
-            <div className="flex h-40 items-center justify-center rounded-lg border border-dashed text-xs text-muted-foreground">
-              Nenhum item nesta etapa
-            </div>
-          ) : (
-            <div className="grid auto-rows-max grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
-              {colItems.map(renderCard)}
-            </div>
-          )}
-        </div>
-      </div>
-    );
-  }
-
-  // Modo Kanban multi-colunas
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2.5">
       {/* Seletor de coluna por pílulas no mobile (< md) */}
@@ -657,13 +585,13 @@ export function ConversionQueueBoard({
         data-testid="conversion-mobile-stage-pills"
         className="flex shrink-0 gap-1.5 overflow-x-auto pb-0.5 md:hidden"
       >
-        {visibleColumns.map((col) => {
-          const count = items.filter(col.match).length;
+        {columns.map((col) => {
           const isSelected = col.id === activeMobileColumnId;
           return (
             <button
               key={col.id}
               type="button"
+              aria-pressed={isSelected}
               onClick={() => setMobileColumnId(col.id)}
               className={cn(
                 "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors",
@@ -673,57 +601,53 @@ export function ConversionQueueBoard({
               )}
             >
               <span className={cn("h-2 w-2 rounded-full", col.dotClass)} />
-              <span>{col.shortTitle}</span>
-              <span className="rounded-full bg-muted px-1.5 py-0 text-[10px] font-semibold">
-                {count}
+              <span>{col.title}</span>
+              <span className="rounded-full bg-muted px-1.5 text-[10px] font-semibold">
+                {col.items.length}
               </span>
             </button>
           );
         })}
       </div>
 
-      {/* Colunas com scroll vertical independente em cada raia e altura travada pelo viewport no desktop */}
       <div
         data-testid="conversion-mobile-kanban"
-        data-filter-transition="smooth"
-        className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 md:flex-row md:overflow-x-auto md:pb-1"
+        className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 md:flex-row"
       >
-        {visibleColumns.map((col) => {
-          const colItems = items.filter(col.match);
-          const Icon = col.icon;
+        {columns.map((col) => {
           const isMobileActive = col.id === activeMobileColumnId;
-
           return (
             <section
               key={col.id}
               data-testid={col.testId}
               className={cn(
-                "min-w-0 flex-col overflow-hidden rounded-xl border border-border/70 bg-muted/25 md:flex md:h-full md:min-h-0 md:w-[280px] md:shrink-0 xl:w-auto xl:min-w-[235px] xl:flex-1",
+                "min-w-0 flex-col overflow-hidden rounded-xl border bg-muted/20 md:flex md:h-full md:min-h-0 md:flex-1",
                 isMobileActive ? "flex" : "hidden md:flex",
               )}
             >
-              <header className="flex shrink-0 items-center justify-between gap-2 border-b border-border/50 bg-card/75 px-3.5 py-2.5">
-                <div className={cn("flex min-w-0 items-center gap-2 text-xs font-semibold", col.headerClass)}>
+              <header className="flex shrink-0 items-center justify-between gap-2 border-b border-border/50 px-3 py-2">
+                <div className={cn("flex min-w-0 items-center gap-2 text-sm font-semibold", col.headerClass)}>
                   <span className={cn("h-2 w-2 shrink-0 rounded-full", col.dotClass)} />
-                  <Icon className="h-3.5 w-3.5 shrink-0" />
                   <span className="truncate">{col.title}</span>
                 </div>
-                <Badge variant="outline" className={cn("h-5 px-2 text-[11px] font-semibold", col.badgeClass)}>
-                  {colItems.length}
-                </Badge>
+                <span className="text-xs font-semibold tabular-nums text-muted-foreground">
+                  {col.items.length}
+                </span>
               </header>
 
               <div
                 data-testid="conversion-kanban-lane"
                 className="min-h-0 flex-1 p-2.5 md:overflow-y-auto"
               >
-                {colItems.length === 0 ? (
-                  <div className="flex h-28 items-center justify-center rounded-lg border border-dashed border-border/60 px-3 text-center text-xs text-muted-foreground">
-                    Nenhum item
-                  </div>
+                {col.items.length === 0 ? (
+                  emptyState(
+                    col.id === "pending"
+                      ? "Nenhuma conversão nova"
+                      : "Nenhuma conversão em andamento",
+                  )
                 ) : (
-                  <div className="flex flex-col gap-2.5">
-                    {colItems.map(renderCard)}
+                  <div className="grid auto-rows-max grid-cols-1 gap-2.5 2xl:grid-cols-2">
+                    {col.items.map(renderCard)}
                   </div>
                 )}
               </div>

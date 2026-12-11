@@ -348,7 +348,7 @@ export function CopilotChat({ showQuota = true, className }: CopilotChatProps) {
                           ? ` considerando meu papel de ${myBriefing.role_labels.join(", ")}`
                           : "";
                       setQuestion(
-                        `Gere meu briefing executivo da semana ${scopeText}${roleText}: principais riscos, próximos Go-Lives, projetos em pós-implantação e gargalos prioritários.`
+                        `Gere meu briefing executivo da semana ${scopeText}${roleText}: principais riscos, próximas Implantações, projetos em Pós-Implantação e gargalos prioritários.`
                       );
                     }}
                   >
@@ -369,7 +369,7 @@ export function CopilotChat({ showQuota = true, className }: CopilotChatProps) {
                     </strong>
                   </div>
                   <div className="rounded-lg border bg-muted/25 px-2.5 py-2">
-                    <span className="block text-[10px] text-muted-foreground">Go-Lives (14d)</span>
+                    <span className="block text-[10px] text-muted-foreground">Implantações (14d)</span>
                     <strong className="text-base font-black text-blue-600 dark:text-blue-400">
                       {myBriefing.upcoming_golives.length}
                     </strong>
@@ -387,7 +387,7 @@ export function CopilotChat({ showQuota = true, className }: CopilotChatProps) {
                     {myBriefing.upcoming_golives.length > 0 && (
                       <div className="rounded-lg border bg-background/60 p-2 space-y-1">
                         <p className="font-bold text-muted-foreground uppercase text-[10px]">
-                          Próximos Go-Lives
+                          Próximas Implantações
                         </p>
                         {myBriefing.upcoming_golives.slice(0, 3).map((g) => (
                           <div key={g.id} className="flex items-center justify-between gap-2">

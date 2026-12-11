@@ -17,6 +17,8 @@ import { ModelosEditorWorkspace, ModelosMetrics } from "../ModelosEditor/Modelos
 import { format, differenceInDays } from "date-fns";
 import { useProjectForm } from "@/hooks/useProjectForm";
 import { useConversionQueue } from "@/hooks/useConversionQueue";
+import { useQueryClient } from "@tanstack/react-query";
+import { stripConversionSyncedFields } from "@/utils/project-transformers";
 import { useProjectFiles } from "@/hooks/useProjectFiles";
 import { StageCard } from "@/components/ProjectManagement/Forms/StageCard";
 import { PostObservations } from "@/components/ProjectManagement/Forms/PostObservations";
@@ -112,13 +114,43 @@ export function StepsTab({
   activeStepId,
   onStepClick,
 }: TabProps) {
-  const { data, updateStage, saveState } = useProjectForm(project, onUpdate);
+  const { sendToConversion, getItemByProjectId, removeFromQueue, loading: queueLoading } =
+    useConversionQueue();
+  // Check if project is currently active in conversion queue (desacoplado de sentAt antigo)
+  const conversionItem = getItemByProjectId(project.id);
+  // Com item na fila, os campos de homologação da Etapa 3 são mantidos pelo banco
+  // (sincronização Conversão → projeto); o autosave não deve regravá-los com valor antigo.
+  const { data, updateStage, saveState } = useProjectForm(project, (next) =>
+    onUpdate(conversionItem ? stripConversionSyncedFields(next) : next),
+  );
   const { toast } = useToast();
   const { canEditProjects } = usePermissions();
   const [notifying, setNotifying] = useState(false);
   const [sendingToConversion, setSendingToConversion] = useState(false);
-  const { sendToConversion, getItemByProjectId, removeFromQueue, loading: queueLoading } =
-    useConversionQueue();
+  const queryClient = useQueryClient();
+
+  // Atualização ao vivo da Etapa 3: quando o item da fila muda (status, rodada, analista...),
+  // recarrega os detalhes do projeto para refletir o que o trigger gravou em `projects`.
+  // Evita refetch duplicado logo após a carga inicial do modal.
+  const conversionSyncSignature = conversionItem
+    ? [
+        conversionItem.id,
+        conversionItem.queueStatus,
+        conversionItem.homologationStatus ?? "",
+        conversionItem.currentRoundNumber ?? 0,
+        conversionItem.assignedTo ?? "",
+        conversionItem.workStage ?? "",
+        conversionItem.updatedAt instanceof Date ? conversionItem.updatedAt.getTime() : "",
+      ].join("|")
+    : null;
+  useEffect(() => {
+    if (!conversionSyncSignature) return;
+    const detailsKey = ["projectDetails", project.id];
+    const state = queryClient.getQueryState(detailsKey);
+    if (!state) return;
+    if (Date.now() - state.dataUpdatedAt < 5_000) return;
+    void queryClient.invalidateQueries({ queryKey: detailsKey, exact: true });
+  }, [conversionSyncSignature, project.id, queryClient]);
   const { user } = useAuth();
   const currentUserId = user?.id || "";
   const currentUserName =
@@ -140,8 +172,6 @@ export function StepsTab({
 
   const stagesData = data.stages;
 
-  // Check if project is currently active in conversion queue (desacoplado de sentAt antigo)
-  const conversionItem = getItemByProjectId(project.id);
   const isInConversionQueue = Boolean(
     conversionItem && isConversionQueueActiveStatus(conversionItem.queueStatus),
   );

@@ -5,6 +5,7 @@ import type {
   ConversionArtifactInput,
   ConversionArtifactRow,
   ConversionHomologationRoundRow,
+  ConversionHomologationRoundStatus,
   ConversionRoundItemRow,
   CreateHomologationRoundArgs,
   CreateHomologationRoundReturns,
@@ -13,6 +14,7 @@ import type {
   SubmitHomologationVerdictReturns,
 } from "@/integrations/supabase/types";
 import { toast } from "sonner";
+import { getConversionQueueStatusMeta } from "@/utils/conversion-queue-status";
 
 export type HomologationRoundWithDetails = ConversionHomologationRoundRow & {
   items: ConversionRoundItemRow[];
@@ -34,8 +36,8 @@ const RPC_ERROR_MESSAGES: Record<string, string> = {
   round_assigned_to_other_analyst: "Esta rodada está atribuída a outro implantador.",
   review_summary_required: "Informe o parecer de homologação antes de enviar.",
   pending_items_block_approval:
-    "Existem apontamentos pendentes. Valide-os ou utilize 'Aprovar Parcialmente'.",
-  issues_required: "Informe ao menos uma pendência para devolver com inconsistências.",
+    "Existem apontamentos pendentes. Valide-os ou utilize 'Aprovar parcialmente'.",
+  issues_required: "Registre ao menos um apontamento para devolver para ajustes.",
 };
 
 export function formatHomologationRpcError(err: unknown, fallback: string): string {
@@ -118,6 +120,7 @@ export function useHomologationRounds(projectId?: string | null, queueId?: strin
   const invalidateAll = (targetProjectId?: string | null) => {
     queryClient.invalidateQueries({ queryKey: ["homologationRounds"] });
     queryClient.invalidateQueries({ queryKey: ["conversionQueue"] });
+    queryClient.invalidateQueries({ queryKey: ["conversionPendingRoundItemsCount"] });
     queryClient.invalidateQueries({ queryKey: ["homologationEvents"] });
     queryClient.invalidateQueries({ queryKey: ["projectsList"] });
     queryClient.invalidateQueries({ queryKey: ["myDay"] });
@@ -188,7 +191,7 @@ export function useHomologationRounds(projectId?: string | null, queueId?: strin
     },
     onSuccess: () => {
       invalidateAll();
-      toast.success("Rodada devolvida para a fila geral de homologação.");
+      toast.success("Rodada liberada para a fila aberta de homologação.");
     },
     onError: (err) => {
       console.error("Error releasing homologation round:", err);
@@ -295,6 +298,100 @@ export async function uploadHomologationDocument(
     toast.error("Erro ao anexar documento.");
     return null;
   }
+}
+
+// ---------------------------------------------------------------------------
+// Vocabulário de status na visão do implantador (spec do refit da Conversão)
+// ---------------------------------------------------------------------------
+
+export interface HomologationStatusView {
+  label: string;
+  badgeClass: string;
+  borderClass: string;
+}
+
+/** Status da fila com o vocabulário único (ex.: "Homologando", "Devolvida para ajustes"). */
+export function getHomologationQueueStatusView(
+  queueStatus: string | null | undefined,
+  homologationStatus?: string | null,
+): HomologationStatusView {
+  const meta = getConversionQueueStatusMeta(queueStatus, homologationStatus);
+  let label = meta.label;
+  switch (queueStatus) {
+    case "pending":
+      label = "Aguardando";
+      break;
+    case "in_progress":
+      label = "Em andamento";
+      break;
+    case "awaiting_homologation":
+      label = "Aguardando implantador";
+      break;
+    case "homologation":
+      label = "Homologando";
+      break;
+    case "homologation_issues":
+      label =
+        homologationStatus === "partially_approved"
+          ? "Aprovada parcialmente"
+          : "Devolvida para ajustes";
+      break;
+    case "approved":
+      label = "Aprovada · pronta p/ virada";
+      break;
+    case "done":
+      label = "Concluída";
+      break;
+    default:
+      break;
+  }
+  return { label, badgeClass: meta.badgeClass, borderClass: meta.borderClass };
+}
+
+const ROUND_STATUS_VIEW: Record<ConversionHomologationRoundStatus, HomologationStatusView> = {
+  awaiting_homologation: {
+    label: "Aguardando implantador",
+    badgeClass:
+      "border-indigo-200 bg-indigo-50 text-indigo-800 dark:border-indigo-800/60 dark:bg-indigo-950/30 dark:text-indigo-300",
+    borderClass: "border-l-indigo-500",
+  },
+  in_review: {
+    label: "Homologando",
+    badgeClass:
+      "border-violet-200 bg-violet-50 text-violet-800 dark:border-violet-800/60 dark:bg-violet-950/30 dark:text-violet-300",
+    borderClass: "border-l-violet-500",
+  },
+  returned_issues: {
+    label: "Devolvida para ajustes",
+    badgeClass:
+      "border-red-200 bg-red-50 text-red-800 dark:border-red-800/60 dark:bg-red-950/30 dark:text-red-300",
+    borderClass: "border-l-red-500",
+  },
+  partially_approved: {
+    label: "Aprovada parcialmente",
+    badgeClass:
+      "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-300",
+    borderClass: "border-l-amber-500",
+  },
+  approved: {
+    label: "Aprovada · pronta p/ virada",
+    badgeClass:
+      "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800/60 dark:bg-emerald-950/30 dark:text-emerald-300",
+    borderClass: "border-l-emerald-500",
+  },
+};
+
+/** Status de uma rodada (conversion_homologation_rounds.status) com o vocabulário único. */
+export function getHomologationRoundStatusView(
+  status: ConversionHomologationRoundStatus,
+): HomologationStatusView {
+  return ROUND_STATUS_VIEW[status] ?? ROUND_STATUS_VIEW.awaiting_homologation;
+}
+
+/** "hoje", "há 1d", "há 5d". */
+export function formatSentAgo(days: number): string {
+  if (!Number.isFinite(days) || days <= 0) return "hoje";
+  return `há ${days}d`;
 }
 
 export async function openConversionArtifact(artifact: {

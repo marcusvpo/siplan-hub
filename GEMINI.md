@@ -9,12 +9,28 @@ Este guia funde o Método Karpathy (foco em cautela, simplicidade e mudanças ci
 
 Antes de iniciar qualquer implementação no Siplan HUB, consulte obrigatoriamente a **fonte mestre de conhecimento operacional** em `docs/CONHECIMENTO_PROCESSOS_E_OPERACAO_HUB.md`.
 Valide mentalmente e com o usuário:
-- **Domínio e Responsabilidades Reais:** Não presuma quem executa determinada ação ou como ocorrem as transições de etapas. O documento mestre detalha a Matriz RACI real dos analistas (Alex Silva, Bruno Fernandes, Ademar Souza, Luciane Lima, Hugo Januário, Maria Santos, Lunna Santana, Julio Araujo, Rodrigo Brites, Ricardo Vieira, etc.), as janelas temporais inflexíveis (Sexta-feira limite vs. Segunda-feira Go-Live), o ciclo de 2 semanas úteis (10 dias úteis, iniciando no próximo dia útil após o término da Fase 1) de Pós-Implantação em grupos de WhatsApp e a transição para o suporte 0800 (Ellevo).
+- **Domínio e Responsabilidades Reais:** Não presuma quem executa determinada ação ou como ocorrem as transições de etapas. O documento mestre detalha a Matriz RACI real dos analistas (Alex Silva, Bruno Fernandes, Ademar Souza, Luciane Lima, Hugo Januário, Maria Santos, Lunna Santana, Julio Araujo, Rodrigo Brites, Ricardo Vieira, etc.), as janelas temporais inflexíveis (Sexta-feira limite vs. Segunda-feira de início da Implantação), o ciclo de 2 semanas úteis (10 dias úteis, iniciando no próximo dia útil após o término da Fase 1) de Pós-Implantação em grupos de WhatsApp e a transição para o suporte 0800 (Ellevo).
 - **Auto-Alimentação do Conhecimento:** Se a alteração envolver novas rotas, telas, botões operacionais, mudanças de processos ou redistribuição de responsabilidades, atualize obrigatoriamente `docs/CONHECIMENTO_PROCESSOS_E_OPERACAO_HUB.md`.
 - **Alinhamento de Módulos:** Identifique claramente se a alteração afeta a Fila de Conversão, o módulo de Modelos Editor OrionTN, Comercial, Analytics, Calendário ou o módulo de Administração.
 - **Impacto no Banco/Supabase:** Entenda se a mudança exige novas tabelas, alterações em RLS (Row Level Security) ou novas migrations no Supabase.
 - **Complexidade:** Se uma solução puder ser resolvida com as features nativas do Tailwind CSS v3 e componentes existentes do shadcn/ui, recuse a instalação de bibliotecas externas.
 - Se houver ambiguidade no fluxo de dados de um card ou modal, pare e pergunte.
+
+---
+
+## 🗣️ Vocabulário Obrigatório
+
+Use sempre o vocabulário real do processo em telas, documentação, mensagens e instruções de IA:
+
+| Não usar | Usar |
+| --- | --- |
+| Go-Live / Go Live / GoLive | **Implantação** (a data é o "início da Implantação" / "Implantação Fase 1") |
+| Pós Go-Live / Pós-Go-Live | **Pós-Implantação** |
+| OS, OS Ellevo, Nº OS, Ticket (como nome de chamado) | **Nº Chamado** ou **Chamado 0800** (sem citar "Ellevo" em rótulos de tela) |
+| Nextcloud | não usar (não existe no processo) |
+
+- **Prazo da homologação de conversão:** último dia útil antes do início da Implantação Fase 1.
+- **Não invente termos** que o processo real não usa. Identificadores de código existentes (ex.: `ellevo_os_number`, `issue_kind = 'post_golive'`) não mudam.
 
 ---
 

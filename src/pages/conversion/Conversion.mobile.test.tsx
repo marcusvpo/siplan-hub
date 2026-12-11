@@ -8,13 +8,16 @@ import type { ConversionQueueItem } from "@/hooks/useConversionQueue";
 import Conversion from "./Conversion";
 import ConversionEngines from "./ConversionEngines";
 
-const renderWithProviders = (ui: React.ReactElement) => {
+const renderWithProviders = (
+  ui: React.ReactElement,
+  initialEntries: string[] = ["/conversion/atividades"],
+) => {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   return render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter>{ui}</MemoryRouter>
+      <MemoryRouter initialEntries={initialEntries}>{ui}</MemoryRouter>
     </QueryClientProvider>,
   );
 };
@@ -25,6 +28,8 @@ const mocks = vi.hoisted(() => ({
   updateEngine: vi.fn(),
   deleteEngine: vi.fn(),
   createEngine: vi.fn(),
+  updateWorkStage: vi.fn(),
+  authTeams: [] as string[],
 }));
 
 vi.mock("@/hooks/useConversionQueue", () => ({
@@ -67,6 +72,7 @@ vi.mock("@/hooks/use-mobile", () => ({
 vi.mock("@/hooks/useAuth", () => ({
   useAuth: () => ({
     team: "conversion",
+    teams: mocks.authTeams,
     fullName: "Analista Mobile",
     user: {
       id: "user-1",
@@ -81,7 +87,13 @@ vi.mock("@/hooks/usePermissions", () => ({
 }));
 
 vi.mock("@/hooks/useTeamAreas", () => ({
-  useTeamAreas: () => ({ members: [] }),
+  useTeamAreas: () => ({
+    members: [
+      { id: "user-1", name: "Analista Mobile", area: "conversion" },
+      { id: "user-2", name: "Luciane Lima", area: "conversion" },
+      { id: "user-9", name: "Implantador Fora", area: "implementation" },
+    ],
+  }),
 }));
 
 vi.mock("@/hooks/useConversionIssues", () => ({
@@ -89,7 +101,22 @@ vi.mock("@/hooks/useConversionIssues", () => ({
 }));
 
 vi.mock("@/components/conversion/ConversionIssuesTab", () => ({
-  ConversionIssuesTab: () => <div data-testid="mock-conversion-issues" />,
+  ConversionIssuesTab: ({ assigneeFilter }: { assigneeFilter?: string }) => (
+    <div data-testid="mock-conversion-issues" data-assignee={assigneeFilter} />
+  ),
+}));
+
+vi.mock("@/components/conversion/ConversionHomologationsTab", () => ({
+  ConversionHomologationsTab: ({ items }: { items: ConversionQueueItem[] }) => (
+    <div
+      data-testid="mock-conversion-homologations"
+      data-ids={items.map((item) => item.id).join(",")}
+    />
+  ),
+}));
+
+vi.mock("@/components/conversion/ConversionDetailDrawer", () => ({
+  ConversionDetailDrawer: () => null,
 }));
 
 vi.mock("sonner", () => ({
@@ -125,17 +152,33 @@ const createQueueItem = (
   updatedAt: new Date("2026-08-20T12:00:00Z"),
 });
 
-const queue = [
+const queue: ConversionQueueItem[] = [
   createQueueItem(
     "1",
     "Cartório de Registro de Imóveis com nome muito extenso para o celular",
     "pending",
   ),
-  createQueueItem("2", "Projeto em andamento", "in_progress"),
+  {
+    ...createQueueItem("2", "Projeto em andamento", "in_progress"),
+    workStage: "collecting",
+    engineStatus: "engine_in_development",
+  },
   {
     ...createQueueItem("3", "Projeto concluído histórico", "done"),
     assignedToName: "ademar.souza@siplan.com.br",
   },
+  {
+    ...createQueueItem("4", "Projeto devolvido pelo implantador", "homologation_issues"),
+    assignedTo: "user-2",
+    assignedToName: "luciane.lima@siplan.com.br",
+    currentRoundNumber: 1,
+    priority: 3,
+  },
+  {
+    ...createQueueItem("5", "Projeto com o implantador", "awaiting_homologation"),
+    currentRoundNumber: 1,
+  },
+  createQueueItem("6", "Projeto cancelado", "cancelled"),
 ];
 
 const engines: ConversionEngineItem[] = [1, 2, 3, 4].map((index) => ({
@@ -175,12 +218,15 @@ const engines: ConversionEngineItem[] = [1, 2, 3, 4].map((index) => ({
 
 describe("Telas de conversão no mobile", () => {
   beforeEach(() => {
+    mocks.authTeams = [];
     mocks.updateEngine.mockReset();
     mocks.updateEngine.mockResolvedValue(true);
     mocks.deleteEngine.mockReset();
     mocks.deleteEngine.mockResolvedValue(true);
     mocks.createEngine.mockReset();
     mocks.createEngine.mockResolvedValue(true);
+    mocks.updateWorkStage.mockReset();
+    mocks.updateWorkStage.mockResolvedValue(true);
     mocks.useConversionQueue.mockReturnValue({
       queue,
       myQueue: [],
@@ -206,6 +252,7 @@ describe("Telas de conversão no mobile", () => {
       updateNotes: vi.fn(),
       sendToHomologation: vi.fn(),
       approveHomologation: vi.fn(),
+      updateWorkStage: mocks.updateWorkStage,
       removeFromQueue: vi.fn(),
       refetch: vi.fn(),
     });
@@ -229,7 +276,7 @@ describe("Telas de conversão no mobile", () => {
     });
   });
 
-  it("empilha as etapas e cartões sem comprimí-los e mantém scroll por coluna", () => {
+  it("mostra a barra da equipe e o kanban de 2 colunas só com o trabalho da Conversão", () => {
     renderWithProviders(<Conversion />);
 
     expect(screen.getByTestId("conversion-activities-page")).toHaveClass(
@@ -247,33 +294,55 @@ describe("Telas de conversão no mobile", () => {
       "data-viewport",
       "mobile",
     );
-    expect(screen.getByTestId("conversion-activities-kpis")).toHaveClass(
-      "grid-cols-2",
-      "sm:grid-cols-3",
-      "lg:grid-cols-6",
-    );
+    expect(screen.queryByTestId("conversion-activities-kpis")).not.toBeInTheDocument();
+
+    // Barra de carga por pessoa (fila geral, equipe de Conversão, sem responsável)
+    const teamBar = screen.getByTestId("conversion-team-bar");
+    expect(teamBar).toHaveClass("grid", "grid-cols-2", "sm:grid-cols-4");
+    const teamCards = within(teamBar).getAllByTestId("conversion-team-card");
+    expect(teamCards.map((card) => card.getAttribute("data-assignee"))).toEqual([
+      "all",
+      "user-1",
+      "user-2",
+      "unassigned",
+    ]);
+    expect(teamCards[0]).toHaveTextContent("1 novas conversões · 2 em andamento · 1 c/ implantador");
+    expect(teamCards[1]).toHaveTextContent("Analista Mobile");
+    expect(within(teamCards[1]).getByTestId("conversion-team-card-you")).toHaveTextContent("Você");
+    expect(teamCards[1]).toHaveTextContent("1 em andamento · 1 c/ implantador");
+    expect(teamCards[2]).toHaveTextContent("Luciane Lima");
+    expect(teamCards[3]).toHaveTextContent("1 novas conversões");
+    expect(teamCards[0]).toHaveAttribute("aria-pressed", "true");
+
+    // Filtros enxutos: só busca, sistema e modo de visualização
     expect(screen.getByTestId("conversion-activities-filters")).toHaveClass(
       "flex-col",
       "gap-1.5",
       "sm:flex-row",
     );
     expect(screen.getByLabelText("Buscar atividades")).toHaveClass("h-10", "sm:h-8");
-    expect(screen.getByLabelText("Filtrar atividades por status")).toHaveClass("h-10", "sm:h-8");
     expect(screen.getByLabelText("Filtrar atividades por sistema")).toHaveClass("h-10", "sm:h-8");
+    expect(screen.queryByLabelText("Filtrar atividades por status")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Minha Fila/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Concluídas/ })).not.toBeInTheDocument();
 
     expect(screen.getByTestId("conversion-mobile-stage-pills")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Fila/ })).toHaveTextContent("3");
+    expect(screen.getByRole("tab", { name: /Homologa/ })).toHaveTextContent("1");
 
-    // Por padrão, exibe 4 colunas ativas amplas (Concluídas fica oculta até ser ativada)
+    // Apenas 2 colunas: Novas Conversões e Em andamento
     const lanes = screen.getAllByTestId("conversion-kanban-lane");
-    expect(lanes).toHaveLength(4);
+    expect(lanes).toHaveLength(2);
     lanes.forEach((lane) => {
       expect(lane).toHaveClass("min-h-0", "flex-1", "md:overflow-y-auto");
       expect(lane).not.toHaveClass("grid");
     });
     expect(screen.queryByTestId("conversion-kanban-column-done")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("conversion-kanban-column-homologation")).not.toBeInTheDocument();
 
+    // Concluída, cancelada e com o implantador ficam fora da Fila
     const cards = screen.getAllByTestId("conversion-queue-card");
-    expect(cards).toHaveLength(2);
+    expect(cards).toHaveLength(3);
     expect(cards[0]).toHaveClass(
       "shrink-0",
       "min-w-0",
@@ -287,39 +356,184 @@ describe("Telas de conversão no mobile", () => {
         "Cartório de Registro de Imóveis com nome muito extenso para o celular",
       ),
     ).toHaveClass("line-clamp-2", "min-w-0");
+    expect(screen.queryByText("Projeto concluído histórico")).not.toBeInTheDocument();
+    expect(screen.queryByText("Projeto com o implantador")).not.toBeInTheDocument();
+
+    // Devolvida aparece no topo de Em andamento, com marcação discreta
+    const inProgressColumn = screen.getByTestId("conversion-kanban-column-in-progress");
+    const inProgressCards = within(inProgressColumn).getAllByTestId("conversion-queue-card");
+    expect(inProgressCards[0]).toHaveTextContent("Projeto devolvido pelo implantador");
+    expect(inProgressCards[0]).toHaveTextContent("Devolvida na R#1");
+    expect(
+      within(inProgressCards[0]).getByRole("button", { name: /Reenviar R#2/ }),
+    ).toBeInTheDocument();
+    expect(inProgressCards[1]).toHaveTextContent("Coleta da base");
+    expect(inProgressCards[1]).toHaveTextContent("Motor pendente");
+    expect(
+      within(inProgressCards[1]).getByRole("button", { name: /Enviar p\/ homologação/ }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Motor disponível")).not.toBeInTheDocument();
+
+    const pendingColumn = screen.getByTestId("conversion-kanban-column-pending");
+    expect(within(pendingColumn).getByRole("button", { name: /Assumir/ })).toBeInTheDocument();
   });
 
-  it("expande a etapa selecionada no filtro e pelos KPIs clicáveis", async () => {
+  it("filtra Fila, Homologações e Pendências pelo card da pessoa (por id)", () => {
     renderWithProviders(<Conversion />);
 
-    fireEvent.click(screen.getByLabelText("Filtrar atividades por status"));
-    fireEvent.click(await screen.findByRole("option", { name: "Em Andamento" }));
+    const teamBar = screen.getByTestId("conversion-team-bar");
+    const cardFor = (key: string) =>
+      within(teamBar)
+        .getAllByTestId("conversion-team-card")
+        .find((card) => card.getAttribute("data-assignee") === key)!;
 
-    const board = screen.getByTestId("conversion-mobile-kanban");
-    const expandedLane = screen.getByTestId("conversion-kanban-lane");
-
-    expect(board).toHaveAttribute("data-filter-transition", "smooth");
-    expect(expandedLane).toHaveClass("min-h-0", "flex-1", "overflow-y-auto");
+    fireEvent.click(cardFor("user-2"));
+    expect(cardFor("user-2")).toHaveAttribute("aria-pressed", "true");
     expect(screen.getAllByTestId("conversion-queue-card")).toHaveLength(1);
+    expect(screen.getByText("Projeto devolvido pelo implantador")).toBeInTheDocument();
+    expect(screen.getByTestId("mock-conversion-issues")).toHaveAttribute(
+      "data-assignee",
+      "user-2",
+    );
 
-    // Clicar no KPI "Concluídas" filtra diretamente para done e formata nome do e-mail
-    const kpiStrip = screen.getByTestId("conversion-activities-kpis");
-    fireEvent.click(within(kpiStrip).getByRole("button", { name: /Concluídas/ }));
+    fireEvent.click(cardFor("user-1"));
+    expect(screen.getAllByTestId("conversion-queue-card")).toHaveLength(1);
+    expect(screen.getByText("Projeto em andamento")).toBeInTheDocument();
+    // Homologações recebe todos os itens não cancelados do analista (inclusive concluídos)
+    expect(screen.getByTestId("mock-conversion-homologations")).toHaveAttribute(
+      "data-ids",
+      "2,3,5",
+    );
 
-    expect(screen.getByText("Projeto concluído histórico")).toBeInTheDocument();
-    expect(screen.getByText("Ademar Souza")).toBeInTheDocument();
+    fireEvent.click(cardFor("unassigned"));
+    expect(screen.getAllByTestId("conversion-queue-card")).toHaveLength(1);
+    expect(
+      screen.getByText("Cartório de Registro de Imóveis com nome muito extenso para o celular"),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId("conversion-with-implementer-link")).not.toBeInTheDocument();
+
+    fireEvent.click(cardFor("all"));
+    expect(screen.getAllByTestId("conversion-queue-card")).toHaveLength(3);
   });
 
-  it("alterna entre Kanban e Lista e permite revelar coluna Concluídas", () => {
+  it("abre na fila do analista da Conversão quando não há ?analista=", () => {
+    mocks.authTeams = ["conversion"];
     renderWithProviders(<Conversion />);
 
-    fireEvent.click(screen.getByRole("button", { name: /Concluídas \(1\)/ }));
-    expect(screen.getByTestId("conversion-kanban-column-done")).toBeInTheDocument();
-    expect(screen.getAllByTestId("conversion-kanban-lane")).toHaveLength(5);
+    const teamCards = within(screen.getByTestId("conversion-team-bar")).getAllByTestId(
+      "conversion-team-card",
+    );
+    expect(teamCards[1]).toHaveAttribute("data-assignee", "user-1");
+    expect(teamCards[1]).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getAllByTestId("conversion-queue-card")).toHaveLength(1);
+    expect(screen.getByText("Projeto em andamento")).toBeInTheDocument();
+    expect(screen.queryByTestId("conversion-my-queue-shortcut")).not.toBeInTheDocument();
+
+    // Fila geral grava analista=all e não volta para a visão padrão
+    fireEvent.click(teamCards[0]);
+    expect(screen.getAllByTestId("conversion-queue-card")).toHaveLength(3);
+    expect(screen.getByTestId("conversion-my-queue-shortcut")).toHaveTextContent("Minha fila");
+
+    fireEvent.click(screen.getByTestId("conversion-my-queue-shortcut"));
+    expect(screen.getAllByTestId("conversion-queue-card")).toHaveLength(1);
+  });
+
+  it("não redireciona quando a URL já traz analista=all", () => {
+    mocks.authTeams = ["conversion"];
+    renderWithProviders(<Conversion />, ["/conversion/atividades?analista=all"]);
+
+    const teamCards = within(screen.getByTestId("conversion-team-bar")).getAllByTestId(
+      "conversion-team-card",
+    );
+    expect(teamCards[0]).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getAllByTestId("conversion-queue-card")).toHaveLength(3);
+  });
+
+  it("marca como Minha os cards do usuário logado na Fila geral", () => {
+    renderWithProviders(<Conversion />);
+
+    const mine = screen
+      .getAllByTestId("conversion-queue-card")
+      .filter((card) => card.getAttribute("data-mine") === "true");
+    expect(mine).toHaveLength(1);
+    expect(mine[0]).toHaveTextContent("Projeto em andamento");
+    expect(mine[0]).toHaveClass("border-l-2", "border-l-primary");
+    expect(within(mine[0]).getByText("Minha")).toBeInTheDocument();
+  });
+
+  it("tira das Novas Conversões e das contagens as pendentes com Implantação iniciada ou projeto pausado", () => {
+    mocks.useConversionQueue.mockReturnValue({
+      ...mocks.useConversionQueue(),
+      queue: [
+        ...queue,
+        {
+          ...createQueueItem("7", "Projeto já em Implantação", "pending"),
+          projectImplementationStatus: "in-progress",
+        },
+        {
+          ...createQueueItem("8", "Projeto pausado", "pending"),
+          projectGlobalStatus: "blocked",
+        },
+      ],
+    });
+    renderWithProviders(<Conversion />);
+
+    const pendingColumn = screen.getByTestId("conversion-kanban-column-pending");
+    expect(within(pendingColumn).getAllByTestId("conversion-queue-card")).toHaveLength(1);
+    expect(screen.queryByText("Projeto já em Implantação")).not.toBeInTheDocument();
+    expect(screen.queryByText("Projeto pausado")).not.toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Fila/ })).toHaveTextContent("3");
+    const teamCards = within(screen.getByTestId("conversion-team-bar")).getAllByTestId(
+      "conversion-team-card",
+    );
+    expect(teamCards[0]).toHaveTextContent("1 novas conversões");
+  });
+
+  it("aplica o filtro de analista vindo da URL (?analista=)", () => {
+    renderWithProviders(<Conversion />, ["/conversion/atividades?analista=user-2"]);
+
+    const teamCards = within(screen.getByTestId("conversion-team-bar")).getAllByTestId(
+      "conversion-team-card",
+    );
+    expect(teamCards[2]).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getAllByTestId("conversion-queue-card")).toHaveLength(1);
+    expect(screen.getByText("Projeto devolvido pelo implantador")).toBeInTheDocument();
+  });
+
+  it("leva para a aba Homologações pela linha de itens com o implantador", () => {
+    renderWithProviders(<Conversion />);
+
+    const link = screen.getByTestId("conversion-with-implementer-link");
+    expect(link).toHaveTextContent("1 conversão com o implantador");
+    fireEvent.click(link);
+
+    expect(screen.getByRole("tab", { name: /Homologa/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+
+  it("troca a subetapa pelo chip do card", async () => {
+    renderWithProviders(<Conversion />);
+
+    const chip = screen.getByRole("button", { name: "Etapa da conversão: Coleta da base" });
+    fireEvent.keyDown(chip, { key: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Convertendo/ }));
+
+    await waitFor(() => {
+      expect(mocks.updateWorkStage).toHaveBeenCalledWith("2", "converting");
+    });
+  });
+
+  it("alterna entre Kanban e Lista com o mesmo conjunto de itens", () => {
+    renderWithProviders(<Conversion />);
 
     fireEvent.click(screen.getByRole("button", { name: /Lista/ }));
-    expect(screen.getByTestId("conversion-list-view")).toBeInTheDocument();
+    const listView = screen.getByTestId("conversion-list-view");
+    expect(listView).toBeInTheDocument();
+    expect(within(listView).getByText("Implantação / prazo")).toBeInTheDocument();
     expect(screen.queryByTestId("conversion-mobile-kanban")).not.toBeInTheDocument();
+    expect(screen.getAllByTestId("conversion-queue-card")).toHaveLength(3);
 
     fireEvent.click(screen.getByRole("button", { name: /Kanban/ }));
     expect(screen.getByTestId("conversion-mobile-kanban")).toBeInTheDocument();

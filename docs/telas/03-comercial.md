@@ -125,13 +125,13 @@ Página de detalhe único do cliente ("360º"): cabeçalho com status e tags, ca
 - **Acesso:** Protegido (autenticado).
 
 ### Objetivo
-Histórico unificado, em ordem cronológica decrescente, de eventos comerciais (notas) e técnicos (criação de projeto, bloqueio ativo, previsão de go-live) de um cliente, com filtro por tipo de evento.
+Histórico unificado, em ordem cronológica decrescente, de eventos comerciais (notas) e técnicos (criação de projeto, bloqueio ativo, previsão de início da Implantação) de um cliente, com filtro por tipo de evento.
 
 ### Dados e Hooks
 - `useCommercial()` → `clients`, `projectsWithClients`, `allCommercialNotes`, `isLoadingClients`.
 - Constrói uma lista tipada `TimelineEvent[]` mesclando:
   - **Eventos comerciais** a partir de `clientNotes`; título mapeado por `note.type` (`meeting` → "Reunião Comercial", `call` → "Ligação", `email` → "E-mail", senão "Nota Comercial").
-  - **Eventos técnicos** a partir de `clientProjects`: "Projeto Iniciado" (`created_at`), "Bloqueio Ativo" (`infra_status === "blocked"`, usando data atual como aproximação), "Previsão de Go-Live" (`go_live_date`).
+  - **Eventos técnicos** a partir de `clientProjects`: "Projeto Iniciado" (`created_at`), "Bloqueio Ativo" (`infra_status === "blocked"`, usando data atual como aproximação), "Previsão de Implantação" (`go_live_date`).
 - Ordenação por `date` desc; filtro por `typeFilter` (`commercial` / `technical` / `blocker`).
 
 ### Componentes principais

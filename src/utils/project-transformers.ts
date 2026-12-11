@@ -488,7 +488,12 @@ function mapConversionStage(conversion: ConversionStageV2 | undefined, oldConver
     conversion_complexity: conversion.complexity,
     conversion_data_volume_gb: conversion.dataVolumeGb ?? null,
     conversion_tool_used: conversion.toolUsed,
-    conversion_homologation_date: formatDateForDB(conversion.homologationDate ?? conversion.homologationFinishedAt),
+    // Quando o estágio não traz nenhuma das chaves de data da homologação (ex.: payload em que
+    // os campos sincronizados pela Conversão foram removidos), não sobrescreve a coluna com null.
+    conversion_homologation_date:
+      "homologationDate" in conversion || "homologationFinishedAt" in conversion
+        ? formatDateForDB(conversion.homologationDate ?? conversion.homologationFinishedAt)
+        : undefined,
     conversion_deviations: conversion.deviations,
     conversion_homologation_status: conversion.homologationStatus,
     conversion_homologation_responsible: conversion.homologationResponsible,
@@ -875,3 +880,35 @@ export function transformToDB(project: ProjectUpdate, currentProject?: ProjectV2
   return dbRow;
 }
 
+
+/**
+ * Campos da Etapa 3 mantidos pelo banco (trigger de sincronização Conversão → projeto)
+ * quando o projeto possui item na fila de conversão. No formulário eles ficam somente
+ * leitura; por isso não devem ser regravados pelo autosave, para não sobrescrever com
+ * um valor antigo o que a Gestão de Conversão/Homologação acabou de atualizar.
+ */
+export const CONVERSION_SYNCED_STAGE_FIELDS = [
+  "homologationStatus",
+  "homologationResponsible",
+  "homologationDate",
+  "homologationFinishedAt",
+  "homologationWorkflowStatus",
+  "homologationComplete",
+] as const satisfies ReadonlyArray<keyof ConversionStageV2>;
+
+/** Remove do payload (sem mutar) os campos da Etapa 3 sincronizados pela Conversão. */
+export function stripConversionSyncedFields<T extends Pick<ProjectV2, "stages">>(project: T): T {
+  const conversion = project.stages?.conversion;
+  if (!conversion) return project;
+  const nextConversion = { ...conversion } as Record<string, unknown>;
+  for (const field of CONVERSION_SYNCED_STAGE_FIELDS) {
+    delete nextConversion[field];
+  }
+  return {
+    ...project,
+    stages: {
+      ...project.stages,
+      conversion: nextConversion as unknown as ConversionStageV2,
+    },
+  };
+}

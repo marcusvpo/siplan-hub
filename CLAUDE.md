@@ -15,8 +15,24 @@ Todas as interações, explicações, resumos, mensagens de commit e comentário
 O arquivo [`docs/CONHECIMENTO_PROCESSOS_E_OPERACAO_HUB.md`](docs/CONHECIMENTO_PROCESSOS_E_OPERACAO_HUB.md) é a **fonte única da verdade prática e operacional do Siplan HUB**.
 
 - **Consulta Obrigatória Antes de Codar:** Antes de propor alterações, criar regras de negócio, automatizar transições de status ou supor premissas sobre etapas, telas ou analistas, você **deve consultar obrigatoriamente esse documento**.
-- **Matriz Real de Responsabilidades:** O documento detalha a Matriz RACI real dos analistas (Alex Silva, Bruno Fernandes, Ademar Souza, Luciane Lima, Hugo Januário, Maria Santos, Lunna Santana, Julio Araujo, Rodrigo Brites, Ricardo Vieira, etc.), as janelas temporais inflexíveis (Sexta-feira limite vs. Segunda-feira Go-Live), o ciclo estrito de 15 dias corridos de Pós-Implantação em grupos de WhatsApp e a transição para o suporte 0800 (Ellevo).
+- **Matriz Real de Responsabilidades:** O documento detalha a Matriz RACI real dos analistas (Alex Silva, Bruno Fernandes, Ademar Souza, Luciane Lima, Hugo Januário, Maria Santos, Lunna Santana, Julio Araujo, Rodrigo Brites, Ricardo Vieira, etc.), as janelas temporais inflexíveis (Sexta-feira limite vs. Segunda-feira de início da Implantação), o ciclo estrito de 15 dias corridos de Pós-Implantação em grupos de WhatsApp e a transição para o suporte 0800 (Ellevo).
 - **Auto-Alimentação Contínua:** Sempre que você criar novas telas, rotas, botões operacionais, alterar formulários de etapas ou redistribuir responsabilidades de processos, você **deve atualizar obrigatoriamente** `docs/CONHECIMENTO_PROCESSOS_E_OPERACAO_HUB.md`.
+
+---
+
+## 🗣️ Vocabulário Obrigatório
+
+Use sempre o vocabulário real do processo em telas, documentação, mensagens e instruções de IA:
+
+| Não usar | Usar |
+| --- | --- |
+| Go-Live / Go Live / GoLive | **Implantação** (a data é o "início da Implantação" / "Implantação Fase 1") |
+| Pós Go-Live / Pós-Go-Live | **Pós-Implantação** |
+| OS, OS Ellevo, Nº OS, Ticket (como nome de chamado) | **Nº Chamado** ou **Chamado 0800** (sem citar "Ellevo" em rótulos de tela) |
+| Nextcloud | não usar (não existe no processo) |
+
+- **Prazo da homologação de conversão:** último dia útil antes do início da Implantação Fase 1.
+- **Não invente termos** que o processo real não usa. Identificadores de código existentes (ex.: `ellevo_os_number`, `issue_kind = 'post_golive'`) não mudam.
 
 ---
 

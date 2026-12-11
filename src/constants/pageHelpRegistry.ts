@@ -426,7 +426,7 @@ export const pageHelpData: PageHelpInfo[] = [
     moduleName: "Dashboard",
     icon: LayoutDashboard,
     description:
-      "Visão visual em colunas das etapas de implantação dos cartórios. Permite acompanhar o avanço desde a Reunião Inicial até a Validação Pós-Go Live.",
+      "Visão visual em colunas das etapas de implantação dos cartórios. Permite acompanhar o avanço desde a Reunião Inicial até a Validação Pós-Implantação.",
     keyFeatures: [
       "Cards com nome da serventia, sistema, analista e progresso",
       "Destaque de alertas de atraso e Health Score em cada card",
@@ -611,7 +611,7 @@ export const pageHelpData: PageHelpInfo[] = [
     keyFeatures: [
       "Gestão centralizada de projetos de implantação V2",
       "Relatórios de progresso, prazos e entregáveis",
-      "Planejamento de próximas instalações e histórico de Go-Live",
+      "Planejamento de próximas instalações e histórico de Implantações",
     ],
     steps: [
       {
@@ -625,7 +625,7 @@ export const pageHelpData: PageHelpInfo[] = [
         stepNumber: 2,
         title: "Consulte Próximos Lançamentos",
         description:
-          "Acompanhe em 'Próximas Implantações' a agenda de Go-Live dos cartórios.",
+          "Acompanhe em 'Próximas Implantações' a agenda de início das Implantações nos cartórios.",
         icon: Rocket,
       },
     ],
@@ -854,9 +854,9 @@ export const pageHelpData: PageHelpInfo[] = [
     moduleName: "Implantação",
     icon: Rocket,
     description:
-      "Calendário de previsões para os próximos lançamentos (Go-Live) de sistemas nos cartórios. Auxilia no planejamento de infraestrutura, suporte prévio e alocação de analistas.",
+      "Calendário de previsões para os próximas Implantações de sistemas nos cartórios. Auxilia no planejamento de infraestrutura, suporte prévio e alocação de analistas.",
     keyFeatures: [
-      "Visão cronológica dos Go-Lives previstos para os próximos 30/60/90 dias",
+      "Visão cronológica das Implantações previstas para os próximos 30/60/90 dias",
       "Detalhamento dos requisitos pendentes de cada cartório antes do lançamento",
       "Previsão de capacidade operacional da equipe",
     ],
@@ -886,7 +886,7 @@ export const pageHelpData: PageHelpInfo[] = [
     description:
       "Registro histórico de cartórios que concluíram recentemente o processo de implantação e entraram na fase de pós-implantação / 0800.",
     keyFeatures: [
-      "Lista de serventias com Go-Live realizado com sucesso",
+      "Lista de serventias com Implantação realizada com sucesso",
       "Data de encerramento e responsável pela implantação",
       "Atalho direto para o acompanhamento pós-virada do cliente",
     ],
@@ -1391,28 +1391,38 @@ export const pageHelpData: PageHelpInfo[] = [
   {
     route: "/conversion/atividades",
     title: "Gestão de Atividades de Conversão",
-    subtitle: "Fila de Migração, Rodadas de Homologação e Pendências",
+    subtitle: "Fila da Equipe, Homologações e Pendências",
     moduleName: "Conversão",
     icon: ListChecks,
     description:
-      "Painel central da equipe de conversão para gerenciar a fila de migração, enviar e reenviar rodadas de homologação (com escopo, credenciais e links externos) e acompanhar pendências pós-GoLive de forma desacoplada do encerramento do projeto.",
+      "Painel da equipe de Conversão. Quem é da Conversão já abre na própria fila, com as suas conversões destacadas. A aba Fila mostra só o que está com a Conversão (Novas Conversões e Em andamento, com a subetapa Contato/Termo, Coleta da base ou Convertendo). A aba Homologações mostra a passagem de bastão com o implantador. Pendências ficam visíveis mesmo com o projeto finalizado, e a aba Finalizadas permite resgatar uma conversão concluída para registrar pendência.",
     keyFeatures: [
-      "Quadro Kanban responsivo por status com indicador de motor compatível e projetos finalizados com conversão ativa",
-      "Envio e reenvio de rodadas de homologação em 1 passo com links SharePoint/OneDrive e controle de apontamentos corrigidos",
-      "Aba de Pendências & Complementos para projetos ativos ou já finalizados (Pós-GoLive, Perna Pendente, Complemento)",
+      "Abre na sua fila (cards por analista: Fila geral, cada membro da Conversão e Sem responsável), com a etiqueta Você e as suas conversões marcadas como Minha",
+      "Kanban de 2 colunas (Novas Conversões e Em andamento); projetos pausados ou já em Implantação saem de Novas Conversões",
+      "Prazo da homologação: último dia útil antes do início da Implantação Fase 1",
+      "Envio de rodadas para um implantador ou para todos os implantadores do sistema, com resumo, acesso ao ambiente e links da base",
+      "Concluir conversão com ou sem pendências; aba Finalizadas com as que têm pendência no topo e as 100% finalizadas recolhidas",
     ],
     steps: [
       {
         stepNumber: 1,
-        title: "Assuma ou Atualize a Conversão",
-        description: "Localize o cartório na fila, assuma a atividade ou transfira para outro analista com registro de motivo.",
-        icon: Search,
+        title: "Assuma e Atualize a Etapa",
+        description:
+          "Na sua fila, assuma o que está em Novas Conversões e atualize a subetapa (Contato/Termo, Coleta da base, Convertendo). O feed da conversão fica na aba Detalhes.",
+        icon: Users,
       },
       {
         stepNumber: 2,
         title: "Envie a Rodada para Homologação",
         description:
-          "Informe escopo, OS Ellevo, portal, credenciais temporárias e links da base convertida. Em caso de devolução, reenvie a Rodada #N+1 marcando os itens corrigidos.",
+          "Informe escopo, Nº Chamado 0800, ambiente, acesso e links da base. Por padrão a rodada vai para todos os implantadores do sistema. Se voltar com apontamentos, corrija e reenvie a Rodada #N+1.",
+        icon: Send,
+      },
+      {
+        stepNumber: 3,
+        title: "Conclua e Acompanhe Pendências",
+        description:
+          "Depois da aprovação, conclua a conversão; se algo ficou para depois, marque Concluir com pendências. Pendências encontradas após a Implantação podem ser registradas pela aba Finalizadas.",
         icon: CheckCircle2,
       },
     ],
@@ -1879,25 +1889,25 @@ export const pageHelpData: PageHelpInfo[] = [
     moduleName: "Implantadores",
     icon: ClipboardList,
     description:
-      "Workspace de validação das bases convertidas enviadas pela Conversão. Permite assumir rodadas da Fila Geral, consultar portal, credenciais e links externos, redigir parecer com prints inline (Ctrl+V), registrar apontamentos por rotina e emitir veredito total, parcial ou com inconsistências.",
+      "Visão do implantador para homologar as bases convertidas enviadas pela Conversão, substituindo o Word de inconsistências. Cada rodada traz acesso ao ambiente, links da base, itens a revalidar e o prazo (último dia útil antes do início da Implantação Fase 1). O parecer devolve a vez para a Conversão ou libera a conversão para a virada.",
     keyFeatures: [
-      "Abas Minha Fila, Fila Geral (com botão Assumir/Devolver) e Devolvidas & Histórico",
-      "Editor WYSIWYG com colagem de prints (Ctrl+V), apontamentos estruturados por rotina e anexos .docx/.pdf ou links",
-      "Vereditos integrados: Aprovar Total, Aprovar Parcialmente (com escopo e manutenção de ambiente) ou Devolver com Inconsistências",
+      "Abas Para mim, Fila aberta (com Assumir, priorizando o seu sistema) e Histórico",
+      "Acesso ao ambiente com copiar e senha mascarada, base e arquivos e itens corrigidos para revalidar",
+      "Apontamentos por rotina/módulo com prints (Ctrl+V ou upload) e parecer: Aprovar, Aprovar parcialmente ou Devolver para ajustes",
     ],
     steps: [
       {
         stepNumber: 1,
-        title: "Assuma uma Rodada na Fila Geral",
+        title: "Assuma a Rodada",
         description:
-          "Acesse a Fila Geral e clique em Assumir Homologação para iniciar a validação (ou devolva à fila se necessário).",
+          "Na Fila aberta, clique em Assumir. Se não puder homologar agora, use Liberar para a fila para outro implantador assumir.",
         icon: ClipboardList,
       },
       {
         stepNumber: 2,
-        title: "Emita o Parecer da Rodada",
+        title: "Registre os Apontamentos e o Parecer",
         description:
-          "Utilize o editor WYSIWYG, adicione apontamentos por rotina ou anexos e envie o veredito para notificar automaticamente a equipe de Conversão.",
+          "Revalide os itens corrigidos, registre novos apontamentos com prints e envie o parecer. A Conversão é avisada automaticamente.",
         icon: CheckCircle2,
       },
     ],
