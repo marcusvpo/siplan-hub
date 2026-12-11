@@ -38,6 +38,7 @@ import { useHomologationRounds } from "@/hooks/useHomologationRounds";
 import { EllevoTicketLink } from "@/components/EllevoTicketLink";
 import { HomologationWorkspace } from "@/components/conversion/HomologationWorkspace";
 import {
+  formatConversionPersonName,
   formatDateOnlyPtBr,
   getConversionQueueStatusMeta,
 } from "@/utils/conversion-queue-status";
@@ -181,7 +182,7 @@ export default function ImplantadoresHomologation() {
 
   if (selectedItem) {
     return (
-      <div className="min-w-0 py-1 sm:py-2">
+      <div className="min-w-0 px-4 py-3 sm:px-6 sm:py-4">
         <HomologationWorkspace
           item={selectedItem}
           currentUserId={currentUserId}
@@ -261,7 +262,8 @@ export default function ImplantadoresHomologation() {
                 </span>
               )}
               <span>
-                Conversão: <strong>{item.assignedToName || "Sem analista"}</strong>
+                Conversão:{" "}
+                <strong>{formatConversionPersonName(item.assignedToName) || "Sem analista"}</strong>
               </span>
               {item.lastHomologationScope && (
                 <span>
@@ -277,7 +279,7 @@ export default function ImplantadoresHomologation() {
                   className="gap-1 border-emerald-200 bg-emerald-50 text-[11px] text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300"
                 >
                   <UserCheck className="h-3 w-3" />
-                  Implantador: {item.homologationAnalystName}
+                  Implantador: {formatConversionPersonName(item.homologationAnalystName)}
                 </Badge>
               ) : (
                 <Badge
@@ -398,7 +400,7 @@ export default function ImplantadoresHomologation() {
   return (
     <div
       data-testid="implantadores-homologation-mobile-layout"
-      className="min-w-0 space-y-3 overflow-x-hidden py-1 pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:py-2"
+      className="min-w-0 space-y-3 overflow-x-hidden px-4 py-3 pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:px-6 sm:py-4"
     >
       {/* Header */}
       <div>

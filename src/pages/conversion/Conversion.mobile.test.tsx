@@ -132,6 +132,10 @@ const queue = [
     "pending",
   ),
   createQueueItem("2", "Projeto em andamento", "in_progress"),
+  {
+    ...createQueueItem("3", "Projeto concluído histórico", "done"),
+    assignedToName: "ademar.souza@siplan.com.br",
+  },
 ];
 
 const engines: ConversionEngineItem[] = [1, 2, 3, 4].map((index) => ({
@@ -180,19 +184,26 @@ describe("Telas de conversão no mobile", () => {
     mocks.useConversionQueue.mockReturnValue({
       queue,
       myQueue: [],
-      generalQueue: queue,
+      generalQueue: queue.slice(0, 2),
       homologationQueue: [],
       kpis: {
-        totalInQueue: 2,
+        totalInQueue: 3,
+        activeInQueue: 2,
         pending: 1,
         inProgress: 1,
-        completed: 0,
+        awaitingHomologation: 0,
+        inHomologation: 0,
+        homologationIssues: 0,
+        completed: 1,
+        cancelled: 0,
         myQueueCount: 0,
       },
       loading: false,
       assignToMe: vi.fn(),
       transferTo: vi.fn(),
       updateQueueStatus: vi.fn(),
+      updatePriority: vi.fn(),
+      updateNotes: vi.fn(),
       sendToHomologation: vi.fn(),
       approveHomologation: vi.fn(),
       removeFromQueue: vi.fn(),
@@ -218,15 +229,18 @@ describe("Telas de conversão no mobile", () => {
     });
   });
 
-  it("empilha as etapas e cartões de atividades sem rolagem lateral no celular", () => {
+  it("empilha as etapas e cartões sem comprimí-los e mantém scroll por coluna", () => {
     renderWithProviders(<Conversion />);
 
     expect(screen.getByTestId("conversion-activities-page")).toHaveClass(
-      "h-full",
       "min-w-0",
-      "overflow-x-hidden",
-      "overflow-y-auto",
-      "md:h-[calc(100dvh-4rem-env(safe-area-inset-bottom))]",
+      "px-4",
+      "py-3",
+      "sm:px-6",
+      "sm:py-4",
+      "md:h-full",
+      "md:max-h-[calc(100dvh-4rem-env(safe-area-inset-bottom))]",
+      "md:min-h-0",
       "md:overflow-hidden",
     );
     expect(screen.getByTestId("conversion-activities-page")).toHaveAttribute(
@@ -235,50 +249,39 @@ describe("Telas de conversão no mobile", () => {
     );
     expect(screen.getByTestId("conversion-activities-kpis")).toHaveClass(
       "grid-cols-2",
-      "lg:grid-cols-5",
+      "sm:grid-cols-3",
+      "lg:grid-cols-6",
     );
     expect(screen.getByTestId("conversion-activities-filters")).toHaveClass(
       "flex-col",
       "gap-1.5",
-      "p-1.5",
       "sm:flex-row",
     );
     expect(screen.getByLabelText("Buscar atividades")).toHaveClass("h-10", "sm:h-8");
     expect(screen.getByLabelText("Filtrar atividades por status")).toHaveClass("h-10", "sm:h-8");
     expect(screen.getByLabelText("Filtrar atividades por sistema")).toHaveClass("h-10", "sm:h-8");
 
-    const lanes = screen.getAllByTestId("conversion-kanban-lane");
-    expect(lanes).toHaveLength(5);
-    lanes.forEach((lane) => {
-      expect(lane).toHaveClass(
-        "grid-cols-1",
-        "content-start",
-        "gap-1.5",
-        "xl:flex-1",
-        "xl:overflow-y-auto",
-      );
-      expect(lane).not.toHaveClass("md:overflow-x-auto");
-    });
+    expect(screen.getByTestId("conversion-mobile-stage-pills")).toBeInTheDocument();
 
-    expect(screen.getByTestId("conversion-mobile-kanban")).toHaveClass(
-      "grid-cols-1",
-      "sm:grid-cols-2",
-      "lg:grid-cols-3",
-      "xl:grid-cols-5",
-      "xl:items-stretch",
-    );
+    // Por padrão, exibe 4 colunas ativas amplas (Concluídas fica oculta até ser ativada)
+    const lanes = screen.getAllByTestId("conversion-kanban-lane");
+    expect(lanes).toHaveLength(4);
+    lanes.forEach((lane) => {
+      expect(lane).toHaveClass("min-h-0", "flex-1", "md:overflow-y-auto");
+      expect(lane).not.toHaveClass("grid");
+    });
+    expect(screen.queryByTestId("conversion-kanban-column-done")).not.toBeInTheDocument();
 
     const cards = screen.getAllByTestId("conversion-queue-card");
     expect(cards).toHaveLength(2);
     expect(cards[0]).toHaveClass(
+      "shrink-0",
       "min-w-0",
       "overflow-hidden",
       "border-l-[3px]",
-      "border-border",
       "bg-card",
       "text-card-foreground",
     );
-    expect(cards[0]).not.toHaveClass("dark:bg-slate-950");
     expect(
       screen.getByText(
         "Cartório de Registro de Imóveis com nome muito extenso para o celular",
@@ -286,48 +289,54 @@ describe("Telas de conversão no mobile", () => {
     ).toHaveClass("line-clamp-2", "min-w-0");
   });
 
-  it("expande a etapa selecionada no filtro de status com transição suave", async () => {
+  it("expande a etapa selecionada no filtro e pelos KPIs clicáveis", async () => {
     renderWithProviders(<Conversion />);
 
     fireEvent.click(screen.getByLabelText("Filtrar atividades por status"));
-    fireEvent.click(screen.getByRole("option", { name: "Em Andamento" }));
-
-    await waitFor(() => {
-      expect(screen.getAllByTestId("conversion-mobile-kanban")).toHaveLength(1);
-    });
+    fireEvent.click(await screen.findByRole("option", { name: "Em Andamento" }));
 
     const board = screen.getByTestId("conversion-mobile-kanban");
-    const pendingColumn = screen.getByTestId("conversion-kanban-column-pending");
-    const inProgressColumn = screen.getByTestId("conversion-kanban-column-in-progress");
-    const expandedLane = within(inProgressColumn).getByTestId("conversion-kanban-lane");
+    const expandedLane = screen.getByTestId("conversion-kanban-lane");
 
-    expect(board).toHaveClass("xl:grid-cols-1");
-    expect(board).not.toHaveClass("xl:grid-cols-5");
     expect(board).toHaveAttribute("data-filter-transition", "smooth");
-    expect(pendingColumn).toHaveClass("hidden");
-    expect(pendingColumn).not.toHaveClass("xl:flex");
-    expect(inProgressColumn).toHaveClass("xl:flex");
-    expect(inProgressColumn).not.toHaveClass("hidden");
-    expect(expandedLane).toHaveClass(
-      "sm:grid-cols-2",
-      "lg:grid-cols-3",
-      "xl:grid-cols-4",
-    );
+    expect(expandedLane).toHaveClass("min-h-0", "flex-1", "overflow-y-auto");
     expect(screen.getAllByTestId("conversion-queue-card")).toHaveLength(1);
+
+    // Clicar no KPI "Concluídas" filtra diretamente para done e formata nome do e-mail
+    const kpiStrip = screen.getByTestId("conversion-activities-kpis");
+    fireEvent.click(within(kpiStrip).getByRole("button", { name: /Concluídas/ }));
+
+    expect(screen.getByText("Projeto concluído histórico")).toBeInTheDocument();
+    expect(screen.getByText("Ademar Souza")).toBeInTheDocument();
+  });
+
+  it("alterna entre Kanban e Lista e permite revelar coluna Concluídas", () => {
+    renderWithProviders(<Conversion />);
+
+    fireEvent.click(screen.getByRole("button", { name: /Concluídas \(1\)/ }));
+    expect(screen.getByTestId("conversion-kanban-column-done")).toBeInTheDocument();
+    expect(screen.getAllByTestId("conversion-kanban-lane")).toHaveLength(5);
+
+    fireEvent.click(screen.getByRole("button", { name: /Lista/ }));
+    expect(screen.getByTestId("conversion-list-view")).toBeInTheDocument();
+    expect(screen.queryByTestId("conversion-mobile-kanban")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Kanban/ }));
+    expect(screen.getByTestId("conversion-mobile-kanban")).toBeInTheDocument();
   });
 
   it("mantem homologacoes e pendencias no topo com rolagem propria", () => {
     renderWithProviders(<Conversion />);
 
     expect(screen.getByTestId("conversion-homologations-panel")).toHaveClass(
-      "md:absolute",
-      "md:inset-0",
-      "md:overflow-y-auto",
+      "min-h-0",
+      "flex-1",
+      "overflow-y-auto",
     );
     expect(screen.getByTestId("conversion-issues-panel")).toHaveClass(
-      "md:absolute",
-      "md:inset-0",
-      "md:overflow-y-auto",
+      "min-h-0",
+      "flex-1",
+      "overflow-y-auto",
     );
     expect(screen.getByRole("tab", { name: /Homologa/ })).toHaveClass("min-h-8");
     expect(screen.getByRole("tab", { name: /Pend/ })).toHaveClass("min-h-8");
